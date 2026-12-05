@@ -71,17 +71,17 @@ when the Settings anchor is unavailable.
 
 ## First installation
 
-Extract the whole ZIP to a writable folder such as `Documents\DirtTownTobii`.
+1. Extract the whole ZIP to a writable folder such as `Documents\DirtTownTobii`.
 Keep the EXE, DLL and root INI together; no DLL needs to be copied into the game
 installation. The prebuilt files do not require a compiler.
 
-Install [OpenTrack 2026.1.0](https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0),
+2. Install [OpenTrack 2026.1.0](https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0),
 run **setup\\InstallOpenTrackProfile.bat**, and choose **DirtTownTobii.ini** in OpenTrack.
 Keep Tobii Experience running and exit Tobii Game Hub from its tray icon while
 using this native Tobii input. OpenTrack should show **Tobii Eye Tracker** as
 Input, **UDP over network** as Output, and an empty Filter. Click **Start**.
 
-Run the launcher at the same Windows permission level as Steam/the game. It
+3. Run the `DirtTownTobii.exe` launcher at the same Windows permission level as Steam/the game. It
 finds a running game or starts it through Steam. After **Camera hook
 initialized**, enter a vehicle's first-person cab view, look straight ahead and
 press **F9**. The launcher can then be closed; leave OpenTrack running.
