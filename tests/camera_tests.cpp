@@ -1,5 +1,6 @@
 #include "camera_math.hpp"
 #include "camera_profile.hpp"
+#include "roll_math.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -57,6 +58,129 @@ void math_tests() {
     require(!apply_camera_offset(source, head, output), "Disabled camera applied tracking");
     source.position[0] = std::numeric_limits<double>::quiet_NaN(); head.active = true;
     require(!apply_camera_offset(source, head, output), "NaN native position accepted");
+    source = origin(); head = {}; head.active = true; head.roll_deg = 25;
+    require(apply_camera_offset(source, head, output), "Roll-only tracking was rejected");
+    require(std::memcmp(&source, &output, sizeof(source)) == 0,
+            "Matrix roll changed native yaw/pitch, padding or optics");
+    head.roll_deg = std::numeric_limits<double>::infinity();
+    require(!apply_camera_offset(source, head, output), "Infinite roll accepted");
+    head.roll_deg = std::numeric_limits<double>::quiet_NaN();
+    require(!apply_camera_offset(source, head, output), "NaN roll accepted");
+    head.roll_deg = 361;
+    require(!apply_camera_offset(source, head, output), "Unbounded roll accepted");
+}
+
+CameraMatrix projection(double aspect, bool reversed_depth, bool off_axis = false) {
+    constexpr double near_z = .1, far_z = 2500;
+    const double scale = 1 / std::tan(80 * pi / 360);
+    CameraMatrix p{};
+    p[0] = static_cast<float>(scale / aspect); p[5] = static_cast<float>(scale);
+    p[10] = static_cast<float>(reversed_depth ? near_z / (far_z - near_z) : far_z / (near_z - far_z));
+    p[11] = -1;
+    p[14] = static_cast<float>(reversed_depth ? far_z * near_z / (far_z - near_z) : far_z * near_z / (near_z - far_z));
+    if (off_axis) { p[8] = .13f; p[9] = -.08f; }
+    return p;
+}
+
+double transformed(const CameraMatrix& matrix, unsigned row, const std::array<double, 4>& point) {
+    double value = 0;
+    for (unsigned c = 0; c < 4; ++c) value += matrix[c * 4 + row] * point[c];
+    return value;
+}
+
+void roll_tests() {
+    NativeCamera camera = origin();
+    camera.yaw = -.3332442939f; camera.pitch = -.0797905922f;
+    const auto captured_view = native_view_matrix(camera);
+    // Independent stock renderer reference captured in the pinned research.
+    close(captured_view[0], .944986); close(captured_view[2], .326056);
+    close(captured_view[5], .996818); close(captured_view[8], -.327111);
+
+    for (double aspect : {.4, 1.0, 16.0 / 9.0, 32.0 / 9.0}) {
+        for (bool reversed : {false, true}) {
+            const auto p = projection(aspect, reversed, true);
+            const auto native_vp = matrix_product(p, native_view_matrix(camera));
+            for (double roll : {-60., -30., -.001, 0., .001, 30., 60., 90.}) {
+                RollMatrices matrices{};
+                require(prepare_roll_matrices(camera, roll, native_vp, matrices), "Valid desktop roll rejected");
+                const auto unit = matrix_product(matrices.view_projection, matrices.inverse_view_projection);
+                for (unsigned i = 0; i < 16; ++i) close(unit[i], i % 5 == 0 ? 1 : 0, 2e-4);
+                CameraMatrix inverse_view{};
+                require(inverse_matrix(matrices.view, inverse_view), "Rolled View is singular");
+                const auto preserved_projection = matrix_product(matrices.view_projection, inverse_view);
+                for (unsigned i = 0; i < 16; ++i) close(preserved_projection[i], p[i]);
+                // Roll cannot change view depth or W, including reversed Z and
+                // asymmetric/jittered projection terms.
+                for (unsigned c = 0; c < 4; ++c) {
+                    close(matrices.view_projection[c * 4 + 2], native_vp[c * 4 + 2]);
+                    close(matrices.view_projection[c * 4 + 3], native_vp[c * 4 + 3]);
+                }
+                if (roll == 0) require(std::memcmp(matrices.view_projection.data(), native_vp.data(),
+                                                   sizeof(native_vp)) == 0, "Zero roll changed VP bytes");
+            }
+        }
+    }
+    camera = origin();
+    const auto p = projection(2, true);
+    RollMatrices positive{}, negative{};
+    require(prepare_roll_matrices(camera, 90, p, positive) &&
+            prepare_roll_matrices(camera, -90, p, negative), "Signed roll rejected");
+    const std::array<double, 4> right_point{1, 0, -3, 1}, forward{0, 0, -3, 1};
+    close(transformed(positive.view, 0, right_point), 0);
+    close(transformed(positive.view, 1, right_point), -1);
+    close(transformed(negative.view, 1, right_point), 1);
+    close(transformed(positive.view_projection, 0, forward), 0);
+    close(transformed(positive.view_projection, 1, forward), 0);
+    // Verify real angular roll, rather than rotating an aspect-distorted NDC
+    // image: right-point vertical displacement uses the native vertical scale.
+    close(transformed(positive.view_projection, 1, right_point), -p[5]);
+    RollMatrices invalid{};
+    require(!prepare_roll_matrices(camera, std::numeric_limits<double>::quiet_NaN(), p, invalid), "NaN matrix roll accepted");
+    require(!prepare_roll_matrices(camera, 361, p, invalid), "Unbounded matrix roll accepted");
+    require(!prepare_roll_matrices(camera, 30, CameraMatrix{}, invalid), "Singular VP accepted");
+    auto nonfinite = p; nonfinite[0] = std::numeric_limits<float>::infinity();
+    require(!prepare_roll_matrices(camera, 30, nonfinite, invalid), "Infinite native VP accepted");
+
+    NativeViewBytes primary{}, mirror{}, copy{};
+    primary.fill(0x5a); mirror.fill(0xa5);
+    std::memcpy(primary.data(), positive.view_projection.data(), sizeof(CameraMatrix));
+    const auto original_primary = primary;
+    require(patch_primary_roll_view(positive, 0, primary.data(), primary.size(), copy) == copy.data(),
+            "Primary rolled View buffer was not routed");
+    require(std::memcmp(copy.data() + kNativeInverseVpOffset, positive.inverse_view_projection.data(), 64) == 0 &&
+            std::memcmp(copy.data() + kNativeViewOffset, positive.view.data(), 64) == 0,
+            "Primary inverse/view matrices not patched together");
+    for (std::size_t i = 0; i < copy.size(); ++i) {
+        if ((i >= 64 && i < 128) || (i >= 192 && i < 256)) continue;
+        require(copy[i] == primary[i], "Roll changed unrelated View uniform bytes");
+    }
+    require(primary == original_primary, "Roll mutated source uniform buffer");
+    require(patch_primary_roll_view(positive, 0, mirror.data(), mirror.size(), copy) == mirror.data(), "Mirror View patched");
+    require(patch_primary_roll_view(positive, 1, primary.data(), primary.size(), copy) == primary.data(), "Wrong uniform slot patched");
+    require(patch_primary_roll_view(positive, 0, primary.data(), primary.size() - 1, copy) == primary.data(), "Wrong View size patched");
+    require(patch_primary_roll_view(positive, 0, nullptr, primary.size(), copy) == nullptr, "Null View accepted");
+    RollMatrices repeat{};
+    for (unsigned i = 0; i < 10000; ++i) {
+        require(prepare_roll_matrices(camera, 90, p, repeat), "Repeated roll failed");
+        require(std::memcmp(&repeat, &positive, sizeof(repeat)) == 0, "Roll accumulated between frames");
+    }
+
+    for (double aspect : {.25, .5, 1., 16. / 9., 32. / 9., 5.}) {
+        for (double roll : {-90., -60., -30., -.01, 0., .01, 30., 60., 90.}) {
+            const auto expanded_fov = roll_culling_fov(80, roll, aspect);
+            require(std::isfinite(expanded_fov) && expanded_fov >= 80 && expanded_fov < 180, "Invalid culling FOV");
+            const double bound = std::tan(expanded_fov * pi / 360), native = std::tan(80 * pi / 360);
+            const double c = std::cos(roll * pi / 180), s = std::sin(roll * pi / 180);
+            for (double sx : {-1., 1.}) for (double sy : {-1., 1.}) {
+                const double x = native * aspect * sx, y = native * sy;
+                require(std::abs(c * x - s * y) <= bound * aspect + 1e-5 &&
+                        std::abs(s * x + c * y) <= bound + 1e-5,
+                        "Rotated corner escapes CPU culling frustum");
+            }
+        }
+    }
+    close(roll_culling_fov(80, 0, 32. / 9.), 80, 1e-8);
+    close(roll_culling_fov(80, 30, 0), 80, 1e-8);
 }
 template<class T> void put(std::vector<char>& b, size_t pos, T value) {
     require(pos <= b.size() && sizeof(value) <= b.size() - pos, "Test fixture bounds");
@@ -70,6 +194,9 @@ std::string fixture_hash(std::string_view bytes) {
     if (bytes.size() == 482 && bytes[0] == 0x22) return "0652d2929eeb3e30f0ab69e984722f0b074f46182fed6cb3bd6d24c872b9ab56";
     if (bytes.size() == 837 && bytes[0] == 0x33) return "8f67946d4c0b7715769d45d601dc849b4c3e4df2be2e0a2489b5cb039b35c1f0";
     if (bytes.size() == 859 && bytes[0] == 0x44) return "6961c1686ce0a116ea3a20ab5266074e8fd31ba61fa4b10cece139647b317074";
+    if (bytes.size() == 183 && bytes[0] == 0x55) return "68c54fcc4cdbb526e840ff8ce1f8e4989b8a56a6bd6f84163ce763446a6febb8";
+    if (bytes.size() == 183 && bytes[0] == 0x66) return "8a921139f7f878ff1d828b36fe237fb696a86bd79a064386084e64a94737d983";
+    if (bytes.size() == 6559 && bytes[0] == 0x77) return "978d4414063f3dd3bd36abecf2b0202390644c28cb79da048fd5de31030ee97a";
     return "not a matching fingerprint";
 }
 void call(std::vector<char>& b, uint32_t operand, uint32_t target) {
@@ -83,20 +210,21 @@ std::vector<char> module_fixture(bool duplicate = false) {
     put<uint16_t>(b, pe + 6, 2); put<uint16_t>(b, pe + 20, 0xf0);
     put<uint16_t>(b, optional, 0x20b); put<uint32_t>(b, optional + 56, static_cast<uint32_t>(b.size()));
     put<uint32_t>(b, optional + 108, 16);
-    put<uint32_t>(b, optional + 136, 0x40000); put<uint32_t>(b, optional + 140, duplicate ? 60 : 48);
+    put<uint32_t>(b, optional + 136, 0x40000); put<uint32_t>(b, optional + 140, duplicate ? 96 : 84);
     put<uint32_t>(b, sections + 8, 0x30000); put<uint32_t>(b, sections + 12, 0x1000);
     put<uint32_t>(b, sections + 36, 0x60000000);
     put<uint32_t>(b, sections + 40 + 8, 0x1000); put<uint32_t>(b, sections + 40 + 12, 0x40000);
     put<uint32_t>(b, sections + 40 + 36, 0x40000000);
-    const uint32_t begins[]{0x1000, 0x11000, 0x12000, 0x13000, 0x20000};
-    const uint32_t sizes[]{61012, 482, 837, 859, 61012};
-    const char markers[]{0x11,0x22,0x33,0x44,0x11};
-    for (unsigned i = 0; i != (duplicate ? 5u : 4u); ++i) {
+    const uint32_t begins[]{0x1000, 0x11000, 0x12000, 0x13000, 0x14000, 0x15000, 0x16000, 0x20000};
+    const uint32_t sizes[]{61012, 482, 837, 859, 183, 183, 6559, 61012};
+    const char markers[]{0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x11};
+    for (unsigned i = 0; i != (duplicate ? 8u : 7u); ++i) {
         put<uint32_t>(b, 0x40000 + i * 12, begins[i]);
         put<uint32_t>(b, 0x40000 + i * 12 + 4, begins[i] + sizes[i]);
         b[begins[i]] = markers[i];
     }
     call(b, 0x1000 + 0x7b5, 0x11000);
+    call(b, 0x1000 + 0x3faa, 0x16000);
     call(b, 0x12000 + 0x258, 0x1000);
     call(b, 0x13000 + 0x153, 0x1000);
     return b;
@@ -111,9 +239,15 @@ void profile_tests() {
     auto b = module_fixture();
     const auto result = resolve_camera_addresses({b.data(), b.size()}, 0x140000000, fixture_hash);
     require(result.renderer == 0x1000 && result.projection == 0x11000 &&
+            result.vertex_uniforms == 0x14000 && result.fragment_uniforms == 0x15000 &&
+            result.view_builder == 0x16000 &&
             result.gameplay_callers[0] == 0x1225c && result.gameplay_callers[1] == 0x13157,
             "Camera addresses decoded incorrectly");
     call(b, 0x12258, 0x11000); expect_rejected(b);
+    b = module_fixture(); call(b, 0x4faa, 0x15000); expect_rejected(b);
+    b = module_fixture(); b[0x14000] = 0; expect_rejected(b);
+    b = module_fixture(); b[0x15000] = 0; expect_rejected(b);
+    b = module_fixture(); b[0x16000] = 0; expect_rejected(b);
     b = module_fixture(); b[0x12257] = static_cast<char>(0xe9); expect_rejected(b);
     b = module_fixture(); b[0x1000] = 0x55; expect_rejected(b);
     b = module_fixture(true); expect_rejected(b);
@@ -124,6 +258,6 @@ void profile_tests() {
 }
 }
 int main() {
-    try { math_tests(); profile_tests(); std::puts("PASS: camera composition, unchanged source/optics, 10,000-frame no-drift test, PE/call graph validation and invalid inputs"); return 0; }
+    try { math_tests(); roll_tests(); profile_tests(); std::puts("PASS: camera composition, desktop roll/inverse/view matrices, aspect/depth preservation, primary/mirror routing, culling, 10,000-frame no-drift tests, PE/call graph validation and invalid inputs"); return 0; }
     catch (const std::exception& e) { std::fprintf(stderr, "FAIL: %s\n", e.what()); return 1; }
 }

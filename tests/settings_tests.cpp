@@ -62,7 +62,8 @@ toggle=121
     require(settings.bindings[action(TrackingAction::Menu)] == *parse_binding("key:119:2"), "new menu binding is Ctrl+F8");
     require(!settings.tracking.auto_center_enabled, "legacy auto-center remains disabled");
     near(settings.tracking.position_input_scale, 1, "legacy position scale unchanged");
-    near(settings.tracking.gains[5], 0, "unsupported roll never enabled");
+    near(settings.tracking.gains[5], 1, "legacy profiles acquire one-to-one roll sensitivity");
+    near(settings.tracking.max_roll_deg, 30, "legacy profiles acquire the default roll limit");
     near(settings.tracking.jitter_reduction_degrees, .35, "older profiles acquire default all-angle jitter reduction");
 
     const auto migrated = parse_settings(serialize_settings(settings));
@@ -81,10 +82,11 @@ void test_full_round_trip() {
     source.enabled = false;
     source.recenter_on_focus = false;
     auto& t = source.tracking;
-    t.gains = {{-10, 7.12345678901234, -2.25, 6.125, -3.875, 0}};
+    t.gains = {{-10, 7.12345678901234, -2.25, 6.125, -3.875, -0.625}};
     t.max_translation_cm = 32.125;
     t.max_yaw_deg = 152.25;
     t.max_pitch_deg = 85.625;
+    t.max_roll_deg = 44.875;
     t.rotation_deadzone_deg = .8125;
     t.jitter_reduction_degrees = .81234567890123;
     t.translation_deadzone_cm = .625;
@@ -114,6 +116,7 @@ void test_full_round_trip() {
     near(copy.tracking.max_translation_cm, t.max_translation_cm, "position limit round trip");
     near(copy.tracking.max_yaw_deg, t.max_yaw_deg, "yaw limit round trip");
     near(copy.tracking.max_pitch_deg, t.max_pitch_deg, "pitch limit round trip");
+    near(copy.tracking.max_roll_deg, t.max_roll_deg, "roll limit round trip");
     near(copy.tracking.rotation_deadzone_deg, t.rotation_deadzone_deg, "center stabilization round trip");
     near(copy.tracking.jitter_reduction_degrees, t.jitter_reduction_degrees, "floating jitter reduction round trip");
     near(copy.tracking.translation_deadzone_cm, t.translation_deadzone_cm, "legacy scalar fallback round trip");
@@ -141,9 +144,11 @@ y_gain=100
 z_gain=-100
 yaw_gain=100
 pitch_gain=-100
+roll_gain=-100
 translation_limit_cm=1000
 yaw_limit_degrees=1000
 pitch_limit_degrees=1000
+roll_limit_degrees=1000
 deadzone_degrees=-1
 jitter_reduction_degrees=1000
 translation_deadzone_cm=1000
@@ -160,11 +165,12 @@ translation_enabled=3
     require(warnings.empty(), "out-of-range finite numbers clamp without parse warnings");
     require(bounded.port == 65535, "port high clamp");
     require(!bounded.enabled && bounded.recenter_on_focus, "boolean thresholds bounded");
-    for (unsigned i = 0; i < 5; ++i)
+    for (unsigned i = 0; i < 6; ++i)
         near(std::abs(bounded.tracking.gains[i]), 10, "axis sensitivity bounds");
     near(bounded.tracking.max_translation_cm, 50, "position limit bounded");
     near(bounded.tracking.max_yaw_deg, 170, "yaw limit bounded");
     near(bounded.tracking.max_pitch_deg, 89, "pitch limit bounded");
+    near(bounded.tracking.max_roll_deg, 60, "roll limit bounded");
     near(bounded.tracking.rotation_deadzone_deg, 0, "center stabilization low clamp");
     near(bounded.tracking.jitter_reduction_degrees, 3, "jitter reduction high clamp");
     near(bounded.tracking.translation_deadzone_cm, 10, "legacy scalar high clamp");
@@ -188,6 +194,13 @@ translation_enabled=3
         const auto result = parse_settings("[tracking]\nyaw_gain=" + invalid + "\n", &warnings);
         near(result.tracking.gains[3], defaults.tracking.gains[3], "invalid numeric sensitivity falls back");
         require(contains(warnings, "yaw_gain"), "invalid numeric warning identifies property");
+        warnings.clear();
+        const auto roll = parse_settings("[tracking]\nroll_gain=" + invalid +
+            "\nroll_limit_degrees=" + invalid + "\n", &warnings);
+        near(roll.tracking.gains[5], 1, "invalid roll sensitivity falls back to one-to-one");
+        near(roll.tracking.max_roll_deg, 30, "invalid roll limit falls back to default");
+        require(contains(warnings, "roll_gain") && contains(warnings, "roll_limit_degrees"),
+            "invalid roll values report their property names");
     }
     warnings.clear();
     const auto bad_jitter = parse_settings("[tracking]\njitter_reduction_degrees=NaN\n", &warnings);
@@ -324,6 +337,8 @@ void test_steady_view_preset_scope() {
     const auto reloaded = parse_settings(once);
     near(reloaded.tracking.jitter_reduction_degrees, .5, "steady preset jitter persists after restart");
     require(reloaded.bindings == before.bindings, "preset saved profile retains specific controller bindings");
+    near(reloaded.tracking.gains[5], before.tracking.gains[5], "steady preset preserves saved roll sensitivity and inversion");
+    near(reloaded.tracking.max_roll_deg, before.tracking.max_roll_deg, "steady preset preserves saved roll limit");
 
     // Zero-valued inverted axes retain their sign when sensitivity is restored.
     settings.tracking.gains[3] = 0.0;
@@ -343,9 +358,11 @@ y_gain=3.75
 z_gain=-4.125
 yaw_gain=-6.5
 pitch_gain=3.75
+roll_gain=-0.75
 translation_limit_cm=32.75
 yaw_limit_degrees=164.5
 pitch_limit_degrees=80.5
+roll_limit_degrees=44.5
 deadzone_degrees=0.125
 jitter_reduction_degrees=0
 translation_deadzone_cm=0.225
@@ -422,6 +439,31 @@ menu=key:119:3
     require(!migrate_requested_defaults(customized), "future profile revision is not downgraded");
     require(serialize_settings(customized) == future_text, "future profile values remain unchanged");
 }
+
+void test_roll_upgrade_without_reset() {
+    // 0.2.2 profiles already carry revision 1 and have no roll properties.
+    // Adding the axis must not repeat the old requested-defaults migration.
+    auto upgraded = parse_settings("[tracking]\ndefaults_revision=1\n"
+        "yaw_gain=3.25\npitch_gain=-4.5\ndeadzone_degrees=0.6\n"
+        "jitter_reduction_degrees=0.2\nrecenter_on_focus=1\n"
+        "translation_enabled=0\n[hotkeys]\nrecenter=key:75:2\n");
+    const auto before = serialize_settings(upgraded);
+    require(!migrate_requested_defaults(upgraded), "roll upgrade does not reset revision-1 settings");
+    require(serialize_settings(upgraded) == before, "roll upgrade preserves every existing configured value");
+    near(upgraded.tracking.gains[5], 1, "missing roll gain defaults to one-to-one after upgrade");
+    near(upgraded.tracking.max_roll_deg, 30, "missing roll limit defaults to thirty degrees after upgrade");
+
+    // Zero is an intentional disable, including an inverted zero whose sign
+    // must survive saving so raising sensitivity retains the selected inversion.
+    const auto disabled = parse_settings("[tracking]\ndefaults_revision=1\n"
+        "roll_gain=-0\nroll_limit_degrees=0\n");
+    const auto reloaded = parse_settings(serialize_settings(disabled));
+    near(reloaded.tracking.gains[5], 0, "zero roll gain remains disabled after reload");
+    require(std::signbit(reloaded.tracking.gains[5]), "zero roll gain retains inversion after reload");
+    near(reloaded.tracking.max_roll_deg, 0, "zero roll limit remains disabled after reload");
+    near(parse_settings("[tracking]\nroll_limit_degrees=-1\n").tracking.max_roll_deg,
+        0, "negative roll limit clamps to zero");
+}
 } // namespace
 
 int main() {
@@ -432,6 +474,7 @@ int main() {
     test_legacy_key_case();
     test_steady_view_preset_scope();
     test_requested_defaults_migration();
+    test_roll_upgrade_without_reset();
     std::printf("PASS: %u settings checks (legacy migration, round trip, bounds, invalid data, duplicate bindings, preset scope)\n", checks);
     return 0;
 }
