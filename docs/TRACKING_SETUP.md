@@ -19,7 +19,7 @@ recenter binding. After changing controls, wait for **Saved** before exiting.
 
 1. Install [OpenTrack 2026.1.0](https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0).
    Exit Tobii Game Hub from its tray icon while using this native Tobii profile.
-2. Run **InstallOpenTrackProfile.bat** from this package. It installs only
+2. Run **setup\InstallOpenTrackProfile.bat** from this package. It installs only
    `DirtTownTobii.ini` in the Windows Documents folder used by OpenTrack. Choose
    **DirtTownTobii.ini** in OpenTrack's profile list.
 3. Click **Start** in OpenTrack. The main window should show **Tobii Eye Tracker**
@@ -113,11 +113,11 @@ Camera Boost require eye data that this head-pose feed does not contain.
 For an installed OpenTrack, the profile directory is normally
 `Documents\opentrack-2.3`. For the portable distribution, it is `ini` beside the
 OpenTrack program. For portable OpenTrack, open the menu beside **Profile**,
-select **Open configuration directory**, and copy `profiles/DirtTownTobii.ini`
+select **Open configuration directory**, and copy `setup/profiles/DirtTownTobii.ini`
 there. Alternatively pass that directory explicitly:
 
 ```powershell
-.\InstallOpenTrackProfile.ps1 -ProfileDirectory 'C:\your\opentrack\ini'
+.\setup\InstallOpenTrackProfile.ps1 -ProfileDirectory 'C:\your\opentrack\ini'
 ```
 
 The installer uses Windows' actual Documents location, including OneDrive or

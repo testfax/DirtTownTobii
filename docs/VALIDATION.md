@@ -50,10 +50,16 @@ cross-compiled with LLVM-MinGW using `build_cross.py --tests`. The Windows test
 executables were **compiled, not executed**, in this environment. Import checks
 found Windows system libraries only; no separate compiler runtime is required.
 
-The package contains the compiled x64 launcher/DLL, complete source, tests,
-configuration examples and third-party license notices. `SHA256SUMS.txt` in the
-ZIP identifies its contents. The repository provides the archive checksum in
+The app package contains the compiled x64 launcher/DLL, settings, short guide,
+one-time OpenTrack setup and license notices. It has no enclosing directory or
+nested archive. Source, tests and build tools remain in the repository, which
+also includes the EXE/DLL at its top level. `SHA256SUMS.txt` in the ZIP identifies
+its contents. The repository provides the archive checksum in
 `downloads/DirtTownTobii.zip.sha256`.
+
+The packaging cleanup keeps the exact tested 0.2.3 EXE/DLL bytes. Archive
+structure, setup-script relative paths and each manifest hash are verified;
+gameplay tests are not repeated for this layout-only change.
 
 The loader continues to require the exact executable hash for full Steam build
 **27140130**. Camera verification now also checks both uniform upload functions
