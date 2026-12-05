@@ -1,59 +1,120 @@
 # Desktop camera integration
 
-## What the DLL changes
+## Camera and roll path (0.2.3)
 
-The DLL installs a single MinHook detour on the game's native world renderer. On a verified gameplay render in a seated vehicle's cab view, it copies the renderer's 56-byte camera argument, composes the latest head yaw and pitch with the stock camera orientation, optionally adds local translation, and calls the original renderer once with that copy.
+The camera integration installs four MinHook detours: the native world renderer,
+its camera projection function, and the vertex/fragment uniform upload functions.
+A supported gameplay render in an occupied vehicle's cab view receives a local
+copy of the renderer's 56-byte camera argument. Head yaw/pitch and optional local
+translation are composed with the stock camera; the original renderer runs once.
 
-The original camera object is never written. Each frame uses the new stock camera as its baseline, so head offset cannot accumulate into drift. Mouse look and changes in the vehicle's native camera direction remain part of the baseline. FOV, position padding, the native field following FOV, and near/far projection values are preserved byte for byte. Roll is not applied.
+The original camera object is never written. Each frame starts from the current
+stock camera, so head offsets cannot accumulate into drift. Mouse look and vehicle
+camera movement remain part of that baseline. The native field at camera offset
+`0x2C` remains untouched: the available renderer research treats it as padding,
+so writing a roll angle there is not a verified rendering path.
 
-The DLL does not create a stereo image, resize render targets, replace projection matrices, emulate a mouse or joystick, or hook controller input. It has no VR runtime dependency.
+Version 0.2.2 both forced roll gain to zero and omitted roll from the provider's
+camera offset. Version 0.2.3 carries all six axes through a shared production
+adapter in `tracking_camera.hpp`. Roll is applied by the scoped matrix path below.
 
-## Supported executable and validation
+### Native projection remains the optical baseline
 
-This build accepts the full Steam game build **27140130**, with executable SHA256:
+For nonzero roll, the world-render hook creates a thread-local context tied to
+its copied camera. It retains a separate, 32-byte-aligned camera with the original
+FOV. The projection hook calls the original native function using this camera,
+then transforms the resulting view-projection matrix. The native projection's
+aspect, FOV, off-axis terms, clipping and depth convention remain the baseline.
+
+Let `V` be the native yaw/pitch view matrix and `VP` the native result. The code
+recovers `P = VP * inverse(V)`, builds `Vr = Rz(-roll) * V`, and returns `P * Vr`.
+It also computes the corresponding inverse view-projection. The game subtracts
+the double-precision camera origin before matrix multiplication, so this view
+matrix contains rotation without world translation.
+
+The temporary camera supplied to the world renderer receives a conservative FOV
+expansion for CPU culling only. The renderer's verified current width/height at
+`0x140`/`0x144` provide the aspect ratio every frame. The projection hook retains
+the original visible FOV, so this expansion does not zoom the rendered image.
+Invalid dimensions skip roll for that frame. Invalid matrix preparation restores
+the temporary camera's original FOV and retains the native projection result.
+
+### Matching primary view uniforms
+
+Vertex and fragment uploads are adjusted only inside that active render context
+and only when all three checks match:
+
+- Uniform slot is `0`.
+- Buffer length is the verified full-build View size, `0x850` bytes.
+- Its first 64 bytes exactly match the active rolled view-projection matrix.
+
+The hook copies that block, replaces inverse view-projection at byte `64` and
+view at byte `192`, and passes the copy to the native upload. All other bytes
+remain unchanged. Other slots, layouts, mirror views and auxiliary projections
+pass through. Nested/unrelated render calls temporarily suspend the roll context.
+Zero roll bypasses the matrix modifications entirely.
+
+The context and temporary buffers live through their synchronous native calls.
+No frame work allocates matrix storage on the heap. Tracking, camera and matrix
+counters are atomic; the first successful projection and primary-view update are
+reported once through the existing asynchronous logger.
+
+## Supported executable and verification
+
+Only the full Steam game build **27140130** is accepted, with executable SHA-256:
 
 ```
 2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee
 ```
 
-It then independently verifies complete masked machine-code fingerprints of the native world renderer, camera projection function, and two gameplay caller functions. It verifies the two caller-to-renderer branches and the renderer-to-projection branch. Ambiguous, missing or mismatched fingerprints stop installation before a hook is enabled.
+After the full executable check, normalized machine-code fingerprints identify
+the renderer, projection, vertex/fragment uploads, View builder and two gameplay
+caller functions. The resolver verifies both caller-to-renderer branches, the
+renderer-to-projection branch and renderer-to-View-builder branch. Missing,
+ambiguous or mismatched code stops installation before activation.
 
-The fingerprint masks exclude relocation-sensitive relative addresses, while call-graph checks verify the relevant excluded branches explicitly. The function starts and sizes are read from the PE exception/unwind table; no renderer address is guessed or scanned by a loose prologue alone.
+Matrix hooks activate before the renderer hook can publish a roll context.
+Failure and shutdown disable only this integration's hook targets. The code never
+uses `MH_ALL_HOOKS` or globally uninitializes MinHook. Any trampoline that might
+have been entered remains resident until game exit.
 
-## Camera and player layout
-
-The renderer's `world` argument uses the same full-build Sim layout documented by DirtTown-ModLoader:
+## Native state and units
 
 | Field | Offset | Required value |
-| --- | --- | --- |
-| Camera mode | `0x33EE0` | `1`, cab |
-| Active machine index | `0x1506C` | nonnegative sane index |
-| Player mode | `0x15070` | `2`, seated |
+|---|---|---|
+| Camera mode | `Sim+0x33EE0` | `1`, cab |
+| Active machine index | `Sim+0x1506C` | Nonnegative sane index |
+| Player mode | `Sim+0x15070` | `2`, seated |
+| Render dimensions | `renderer+0x140`, `+0x144` | Positive sane width/height for roll culling |
 
-ReadProcessMemory reads these fields and the camera argument without dereferencing an unchecked pointer. A copied pose is accepted only with finite position and orientation, valid degree FOV, and bounded finite tracking input. Clipping planes are not interpreted because native projection sentinels need to remain valid.
+`ReadProcessMemory` checks these state reads and the camera copy. The camera
+argument contains four doubles (XYZ plus a preserved lane), then floats yaw,
+pitch, FOV, a preserved field, near and far. Native angles are radians; tracking
+angles are degrees and translation is centimetres. Local translation is positive
+X right, Y up and Z backward. Pose inputs must be finite and bounded.
 
-The camera argument has four doubles (XYZ plus a preserved lane), followed by floats yaw, pitch, FOV, a preserved field, near and far. Native orientation angles are radians. The tracking interface uses degrees and centimetres; local translation uses positive X right, positive Y up, and positive Z backward.
+## Provenance and limits
 
-## Provenance
+Supported-build layout and executable identity:
 
-Layout and exact supported executable hash:
-
-- [DirtTown-ModLoader state.hpp, commit 49344c4e](https://github.com/masterknack/DirtTown-ModLoader/blob/49344c4e64e2dc19a3f05d0e90328f35616d67ed/src/hook/state.hpp)
+- [DirtTown-ModLoader state.hpp](https://github.com/masterknack/DirtTown-ModLoader/blob/49344c4e64e2dc19a3f05d0e90328f35616d67ed/src/hook/state.hpp)
 - [DirtTown-ModLoader world_hud_hook.cpp](https://github.com/masterknack/DirtTown-ModLoader/blob/49344c4e64e2dc19a3f05d0e90328f35616d67ed/src/hook/world_hud_hook.cpp)
-- [DirtTown-ModLoader script_host.cpp, camera mode names](https://github.com/masterknack/DirtTown-ModLoader/blob/49344c4e64e2dc19a3f05d0e90328f35616d67ed/src/hook/script_host.cpp)
 
-Native renderer call signature, PE parser and function fingerprints were researched from the MIT-licensed ecke101 project at commit `20c27983a4f9108086aea737054da3559f1773e7`:
+Native renderer signatures, matrix layout and primary/mirror routing research:
 
-- [Native function fingerprints](https://github.com/ecke101/dirttown-vr-mod/blob/20c27983a4f9108086aea737054da3559f1773e7/vr/game_signatures.inc)
-- [Function resolution and callsite verification](https://github.com/ecke101/dirttown-vr-mod/blob/20c27983a4f9108086aea737054da3559f1773e7/vr/game_builds.cpp)
-- [Renderer signature and camera argument handling](https://github.com/ecke101/dirttown-vr-mod/blob/20c27983a4f9108086aea737054da3559f1773e7/vr/inject.cpp)
+- [Function fingerprints](https://github.com/ecke101/dirttown-vr-mod/blob/20c27983a4f9108086aea737054da3559f1773e7/vr/game_signatures.inc)
+- [Function resolution and call verification](https://github.com/ecke101/dirttown-vr-mod/blob/20c27983a4f9108086aea737054da3559f1773e7/vr/game_builds.cpp)
+- [Camera math and View layout](https://github.com/ecke101/dirttown-vr-mod/blob/20c27983a4f9108086aea737054da3559f1773e7/vr/game_math.hpp)
+- [Native call signatures and render dimensions](https://github.com/ecke101/dirttown-vr-mod/blob/20c27983a4f9108086aea737054da3559f1773e7/vr/inject.cpp)
 
-That project's VR rendering implementation is not included or required. The applicable MIT notice is included in `licenses/CameraResearch-MIT.txt`.
+The applicable MIT notices are included in `licenses/`. This implementation renders
+one desktop view, does not resize render targets and has no VR runtime dependency.
 
-## Tested and untested behavior
+Portable tests cover the six-axis hand-off, roll matrices/inverse, preserved optics,
+primary uniform routing, rejected inputs, culling bounds, no accumulation and
+synthetic PE/call-graph validation. They do not execute the proprietary game or
+validate live Windows hook behavior. See `VALIDATION.md` for the release results.
 
-Portable tests exercise local camera orientation and translation, zero-offset byte identity, preservation of optics/padding, invalid pose rejection, 10,000 repeated pose compositions without source modification or offset accumulation, PE parsing, function uniqueness, and call-graph rejection. A synthetic module is used to test the resolver; these tests do not contain or execute the proprietary game binary. Native tests also passed AddressSanitizer and UndefinedBehaviorSanitizer with leak checking disabled because the hosted runtime uses ptrace.
-
-The compiled Windows DLL still needs a live test on the supported game with Tobii hardware. This is a renderer-only look offset. Separate native world-space mouse picking/aim rays are not hooked, so their alignment with the displayed tracked view has not been verified. Camera movement on foot, external views, head roll, and separate raw eye-gaze processing are outside this implementation.
-
-The hook must remain resident until game exit. Shutdown disables the detour without freeing its trampoline while a renderer might still be using it.
+Live roll, mirror/lighting behavior and vehicle coverage still need confirmation
+in the supported Windows game. Native aiming and interaction rays are not changed.
+On-foot/external views and separate eye-gaze processing remain outside this mod.

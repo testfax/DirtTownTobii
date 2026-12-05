@@ -1,144 +1,97 @@
 # Build and validation record
 
-Package: **DirtTownTobii 0.2.2**. Prepared **2026-12-05**.
+Package: **DirtTownTobii 0.2.3**. Prepared **2026-12-05**.
 
-## Live result already reported
+## Roll defect and repair
 
-A tester confirmed that **0.1.0 camera tracking works in Dirt Town**. The
-launcher verified full Steam build **27140130**. An initial module-enumeration
-failure reported Windows error 5; rerunning the launcher as administrator to
-match elevated Steam resolved it. Tobii Experience was also started for the
-OpenTrack head-pose input.
+The previous application settings explicitly set roll gain to zero, and the
+renderer provider omitted the sixth rotation channel. The OpenTrack profile,
+UDP decoder and pose filter already handled roll. This establishes a code-level
+reason that head tilt could not affect the camera in 0.2.2.
 
-That confirms the earlier camera/input path on that test setup. It does not
-establish that the new 0.2.1 stability changes have been exercised in the real
-game. After the 0.2.0 update, the tester reported random camera movement and
-intermittent freezing/resumption. Turning tracking off stopped the unwanted
-movement. No live pose recording or frame trace was available to establish the
-complete cause.
+The update removes both omissions, persists signed roll gain and its limit,
+adds the live controls, and applies roll through a desktop projection plus
+matching primary view uniforms. The native camera lane at `0x2C` is preserved;
+writing that lane alone was not established as a functional render path.
 
-## Earlier stability changes retained from 0.2.1
+The new settings default to **1.00x** roll and **30 degrees** of maximum tilt.
+A revision-1 INI is not migrated again: existing bindings, sensitivities, inversion,
+filter values and other settings survive. The earlier requested defaults remain.
 
-Code review identified two concrete blocking/timing risks in 0.2.0: DirectInput
-reads occurred in the UI/render callback, and the renderer could wait 250 ms for
-a UI update before advancing tracking itself. Independently timed UI/render
-steps could then cause a catch-up movement. Version 0.2.1 moves controller reads
-off the render thread, advances tracking on every gameplay render, and uses one
-clock with bounded stall recovery. Logging was also moved off render callbacks.
-The filter now suppresses small rotational changes around any held viewing
-angle, and the Steady view preset supplies conservative optional tuning.
-
-These changes eliminate the identified code paths. The reported hardware
-freeze/jump behavior still requires a live retest; it is not claimed solved by
-cross-compilation or synthetic tests alone.
-
-## Version 0.2.2 changes
-
-The release updates the defaults and applies them once to older INI
-files while preserving key bindings, inversion and unrelated settings. A
-separate backup preserves the pre-update INI. The defaults revision is persisted
-so later user tuning survives startup; Reset tracking settings uses the new
-values.
-
-The native Tobii entry is now attached beside Settings in the in-session Escape
-menu and the main menu. It reuses the existing verified native button ABI,
-validates that the caller belongs to the game's text section and that the UI
-context is usable, and deduplicates insertion per frame/context. The existing
-Quit callsite remains a fallback. No guessed pause-menu address is added.
-
-## Version 0.2.2 checks completed
+## Checks completed for 0.2.3
 
 | Suite | Result | What it establishes |
 |---|---|---|
-| Tracking | 368 checks passed | Production UDP/filter behavior with the new defaults, including centering, limits, smoothing, position dead zones, auto-center and jitter reduction |
-| Settings | 194 checks passed | Parsing and persistence, migration of only the designated fields, preserved device GUID bindings and inversions, unrelated settings retained, migration applied once, later edits surviving serialization/reload, and future defaults revisions not downgraded |
+| Tracking | 368 checks passed | Production UDP/filter behavior, neutral calibration, gains, limits, smoothing, timeout, translation dead zones, auto-center and jitter reduction |
+| Settings | 235 checks passed | Signed roll gain and limit parsing/save, inverted-zero persistence, old profiles gaining missing defaults, revision-1 choices retained, malformed values, binding preservation and preset scope |
+| UDP-to-camera integration | 294 checks passed | Real localhost packets through the production decoder/filter and shared six-axis provider into roll projection and matched primary view uniforms; gain, degree/radian units, inverse consistency, optics, no drift and packet-loss return |
+| Camera/resolver | Passed | Signed roll, native reference view, aspect-correct projection, depth/optical preservation, inverse matrices, exact uniform routing, unchanged mirror/other bytes, conservative culling bounds, invalid inputs, all required function fingerprints and call-graph checks |
+| Camera memory/undefined behavior | Passed | Camera/resolver suite under AddressSanitizer and UndefinedBehaviorSanitizer, including 10,000 repeated compositions |
 
-Both suites compiled with `-Wall -Wextra -Werror -pedantic` and executed the
-portable production code on Linux. The native menu object also independently
-cross-compiled with warnings treated as errors. These checks do not run the
-proprietary Windows game. The actual Escape-menu placement and its interaction
-with the running game require a live check.
+The tracking, settings and integration suites compiled with C++20,
+`-Wall -Wextra -Werror -pedantic`, and executed on Linux. The camera/resolver suite
+also used those warning settings and sanitizers. Leak checking was disabled for
+the sanitizer run because the hosted environment uses ptrace.
 
-## Previous release: 0.2.1 portable production-code checks
+The integration test now uses the same `camera_offset_from_tracking` adapter as
+the renderer provider. It verifies an actual nonzero UDP roll at the final matrix
+and primary uniform stage, rather than merely checking a successfully decoded
+roll value. This covers the omitted hand-off that allowed the earlier defect.
 
-The results below record the preceding release. The tracking and settings
-suites were rerun for 0.2.2 as listed above; the other unchanged suites were not
-rerun for this defaults/menu update.
+An independent code review checked the native view convention, multiplication
+order, renderer dimensions, View buffer offsets, pinned code fingerprints,
+thread-local render scope, mirror routing and per-target hook cleanup. The
+native projection camera retains 32-byte alignment.
 
-| Suite | Result | What it exercises |
-|---|---|---|
-| Tracking | 367 checks passed | Real localhost UDP, exclusive bind, malformed packets, centering, limits, inversion, smoothing, timeout, restart, per-axis dead zones, auto-center and all-angle jitter reduction |
-| Integration | 270 checks passed | Actual UDP through the production receiver/filter into camera composition; units, preserved optics, baseline camera, no drift, input loss and port ownership |
-| Bindings | 53 checks passed | Legacy keys, modifier chords, stable device GUIDs, distinct sticks, buttons/hats, edge detection, release-before-rebind behavior and capture cancellation |
-| Settings | 160 checks passed | Legacy migration, full round trips, bounds, malformed/NaN inputs, duplicate bindings, quoted/case-insensitive names, jitter persistence and preset scope |
-| Shared clock | 38 checks passed | Interleaved UI/render timestamps, repeated/backward/invalid times, EMA equivalence and bounded recovery after a stall |
-| Asynchronous input | 25 checks passed | Blocked controller read while 1,000 UI polls complete; responsive keyboard/capture, stale-state expiry, release on recovery and nonblocking destruction |
-| Camera/resolver | Passed | Local camera composition, byte identity at zero offset, optics/padding preservation, malformed PE rejection and 10,000-frame no-accumulation check |
+## Windows build
 
-The preceding tracking implementation also passed AddressSanitizer and UndefinedBehaviorSanitizer.
-Leak checking was disabled because the hosted environment uses ptrace. These
-tests execute portable production logic on Linux; they do not execute the
-proprietary Windows game or substitute for a live input/UI test.
+The launcher EXE, camera DLL and all seven Windows test executables successfully
+cross-compiled with LLVM-MinGW using `build_cross.py --tests`. The Windows test
+executables were **compiled, not executed**, in this environment. Import checks
+found Windows system libraries only; no separate compiler runtime is required.
 
-The unchanged OpenTrack 2026.1.0 profile and its six-double UDP wire format were
-reviewed against the released source. The existing installer was reviewed
-statically; its Windows/PowerShell execution has not been validated here.
+The package contains the compiled x64 launcher/DLL, complete source, tests,
+configuration examples and third-party license notices. `SHA256SUMS.txt` in the
+ZIP identifies its contents. The repository provides the archive checksum in
+`downloads/DirtTownTobii.zip.sha256`.
 
-## Build boundary
+The loader continues to require the exact executable hash for full Steam build
+**27140130**. Camera verification now also checks both uniform upload functions
+and the View builder, including the renderer's branch to it. The optional native
+menu performs its own verification. Missing optional UI support leaves the
+camera and keyboard path available, with the reason recorded in the log.
 
-The package contains Windows x64 launcher/DLL binaries and complete source.
-The build scripts use MinGW-w64 or LLVM-MinGW and link the C++ runtime statically.
-Windows input support uses DirectInput nonexclusively; it does not create a
-virtual device or alter controller axes/mappings. No VR runtime is used.
+## Live validation boundary
 
-The 0.2.2 Windows x64 launcher, camera DLL and all seven test executables
-successfully cross-compiled with LLVM-MinGW using `build_cross.py --tests`.
-The Windows test executables were compiled, not executed here. Imported DLLs
-are Windows system libraries; no separately installed compiler runtime is
-required. The asynchronous logger's earlier review established bounded enqueue
-behavior with no file I/O or blocking waits in its producer.
+No Windows game process or Tobii hardware is available in the build environment.
+The checks above do not establish that the native hooks produce the expected
+on-screen result in the user's game.
 
-The launcher and camera hook require the exact supported game executable hash.
-The added native panel verifies its own UI signatures separately. If optional
-UI verification fails, the camera path and keyboard bindings remain available;
-the failure is recorded in **DirtTownTobii.log**.
+The earlier **0.1.0 camera path** was reported working by a tester after starting
+Tobii Experience and matching the launcher's permissions to elevated Steam.
+Later wandering/freezing reports motivated the retained 0.2.1 tracking-clock,
+controller-worker and asynchronous logging changes. Those reports do not
+constitute live validation of this new roll path or proof that every earlier
+freeze cause has been resolved.
 
-`SHA256SUMS.txt` inside the downloadable ZIP identifies its exact binaries and
-source files. The repository provides the ZIP checksum in
-`downloads/DirtTownTobii.zip.sha256`; the manifest is not a repository-root file. A successful cross-build establishes that the Windows programs
-compile; it does not establish that their native UI calls work in the game.
+For the first live 0.2.3 check:
 
-## Still requires live validation in 0.2.2
+1. Close Dirt Town; replace only the launcher and DLL, retaining the current INI
+   and already working OpenTrack profile.
+2. Start the game through the launcher, enter a vehicle's cab, hold the head
+   upright facing forward, and recenter once.
+3. Tilt toward each shoulder. Check that roll follows, does not change zoom, and
+   remains stable when looking sideways or up/down. Recenter should make the
+   current upright pose neutral; toggle-off should ease back to the stock view.
+4. Check mirrors, lighting and visible geometry near screen corners, including
+   after a window-size change. Check Roll sensitivity, inversion and limit;
+   restart to confirm saved values remain.
 
-- Opening **Esc → Tobii** beside **Settings** during a game session, the main-menu
-  entry, and the **Ctrl+F8** panel; native layout, scrolling and automatic mouse
-  release/restore at the test display resolution.
-- Confirming the one-time defaults update, its pre-update backup, and preservation
-  of existing key bindings; changing settings afterward and checking that the
-  saved values survive another start.
-- Capturing keyboard/modifier and physical VIRPIL button/hat bindings while other
-  devices and Gremlin remain active.
-- Default-enabled leaning and optional auto-center feel in individual vehicles.
-- Whether the reported freezes and camera jumps cease with the new timing,
-  controller worker and updated default values on the actual hardware.
-- Camera alignment with native world interaction/aiming rays, which this mod
-  does not rewrite.
+After the first successful roll projection and matched primary view upload,
+`DirtTownTobii.log` records that both stages were reached. This distinguishes an
+actual hooked render path from merely receiving a roll value in the panel.
 
-The first 0.2.2 check should use the already working OpenTrack profile and keep
-the game paused while assigning buttons. Watch for the panel's **Saved** status
-before exiting. Report the launcher output and **DirtTownTobii.log** if the
-panel or bindings fail.
-
-## Interpretation of Star Citizen control names
-
-The applicable head-control labels and documented purposes were checked against
-[Tobii's Star Citizen guide](https://help.tobii.com/hc/en-us/articles/360016498378-Star-Citizen).
-The guide does not disclose Star Citizen's numerical response curves or its
-auto-center algorithm. This mod uses explicit multipliers, degrees and
-centimetres with its own tested response behavior. Eye/head Input Mix and gaze
-Camera Boost are not implemented by the head-only input path.
-
-Auto-center is disabled by default. When enabled, a steady posture within
-3 degrees and 3 centimetres per axis of neutral begins adapting after 1.5 seconds, with a
-five-second time constant. An intentionally held small movement inside that
-region can also be absorbed; movements outside it are preserved.
+Native menu layout/scrolling, every vehicle, all game interactions and all
+controller hardware remain subject to live testing. The mod changes the rendered
+view; separate world-space aiming/picking rays are not modified. Independent eye
+gaze and a native vehicle-forward reset are not implemented by this update.

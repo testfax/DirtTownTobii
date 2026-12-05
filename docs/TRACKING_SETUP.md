@@ -1,4 +1,4 @@
-# Tobii input setup — 0.2.2
+# Tobii input setup — 0.2.3
 
 This build uses **Tobii Eye Tracker 5 head tracking** through OpenTrack's native
 Tobii input. OpenTrack sends pose data to the mod over local UDP. The mod controls
@@ -9,11 +9,13 @@ working setup does not need to be reinstalled.
 
 For this update, close Dirt Town and replace the EXE and DLL together, keeping
 the existing root INI so your bindings survive. No OpenTrack profile change is
-required. Version 0.2.2 applies the updated defaults once to an older mod INI,
-backs it up as **DirtTownTobii.ini.pre-0.2.2.bak**, and preserves bindings,
-inversions and unrelated settings. Open **Esc → Tobii** beside **Settings**,
-wait for **Saved**, close the panel, look straight ahead and use your recenter
-binding.
+required. An existing 0.2.2 INI gains the missing roll defaults: sensitivity
+**1.00×** and limit **30°**. Its `defaults_revision=1` stays unchanged, preserving
+current settings and bindings. An older, revision-0 INI still receives the
+original one-time 0.2.2 defaults migration and its
+**DirtTownTobii.ini.pre-0.2.2.bak** backup. Open **Esc → Tobii** beside **Settings**,
+then close the panel, hold your head upright, look straight ahead and use your
+recenter binding. After changing controls, wait for **Saved** before exiting.
 
 1. Install [OpenTrack 2026.1.0](https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0).
    Exit Tobii Game Hub from its tray icon while using this native Tobii profile.
@@ -25,7 +27,8 @@ binding.
    running while the mod is running. The mod handles centering and sensitivity.
 
 Turn your head and check that OpenTrack's **Raw tracker data** Yaw/Pitch numbers
-change before starting the mod. **NO VIDEO** is normal for the native Tobii
+change, then tilt your head toward a shoulder to check **Roll**, before starting
+the mod. **NO VIDEO** is normal for the native Tobii
 input; it provides pose values without a webcam preview. If all values remain
 zero while moving, first check that Tobii Experience is running.
 
@@ -42,9 +45,9 @@ Beside Quit is retained as a main-menu fallback location. The panel is separate
 from the native **Controls → CAMERA** rows. If automatic cursor release is
 unavailable, open **Esc** first so you can use the mouse.
 
-The panel controls yaw/pitch sensitivity, center stabilization, all-angle jitter
-reduction, optional
-auto-center, optional leaning, position input scale and each position dead zone.
+The panel controls yaw/pitch/roll sensitivity, center stabilization, all-angle
+jitter reduction, optional auto-center, optional leaning, position input scale
+and each position dead zone.
 Changes apply immediately and save to the **root DirtTownTobii.ini beside the
 launcher**, not the OpenTrack profile. Wait for the panel's **Saved** status
 before exiting. These defaults also apply when using **Reset tracking settings**:
@@ -54,6 +57,7 @@ before exiting. These defaults also apply when using **Reset tracking settings**
 | Re-center when returning to the game | Off |
 | Head Sensitivity Yaw | 2.00× |
 | Head Sensitivity Pitch | 2.00× |
+| Head Sensitivity Roll | 1.00× |
 | Center Stabilization | 1.00° |
 | Jitter reduction at all viewing angles | 0.35° |
 | Auto Center Enabled | Off |
@@ -66,15 +70,31 @@ The saved `defaults_revision=1` prevents this upgrade from reapplying the values
 after you adjust them. Key bindings are preserved during both the upgrade and
 Reset tracking settings.
 
+**Show advanced controls** includes **Invert roll** and **Roll limit**. The limit
+defaults to **30°** and accepts **0–60°**. Set roll sensitivity or its limit to
+zero to disable head tilt. A negative `roll_gain` in the mod INI stores inversion;
+the panel displays its absolute sensitivity and the separate inversion checkbox.
+The live camera-offset readout includes roll.
+
+Version 0.2.2 accepted the sixth UDP axis but forced roll sensitivity to zero and
+omitted roll from the camera provider. Version 0.2.3 carries it through the
+desktop projection and matching camera uniforms. The profile already supplies
+the axis, so reinstalling or changing OpenTrack is unnecessary for the upgrade.
+
 **Jitter reduction at all viewing angles** defaults to **0.35°**, including when
 the setting is absent from an older INI. It suppresses small motion while looking
 away from neutral as well as around center. Set it to **0°** to disable it. This
 is an angular threshold; it does not add a timed pose hold or a spike gate.
+It applies to roll as well as yaw and pitch. Roll also shares center
+stabilization, smoothing and the existing recenter action. Recenter while upright
+to establish a level head neutral; this does not reset the native camera to
+vehicle forward.
 
 **Steady view preset** is an optional alternative. It sets yaw/pitch to **1.50×** with inversion preserved,
 center stabilization and jitter reduction to **0.50°**, and smoothing to
 **120 ms**. It turns off auto-center, leaning and recentering on focus return,
-while preserving bindings, limits, tracking toggle and network settings.
+while preserving roll sensitivity, bindings, limits, tracking toggle and network
+settings.
 
 Use **Bind** beside an action to assign a keyboard chord, extra mouse button, joystick
 button or hat direction. F9 recenters; F10 toggles tracking; Ctrl+F8 opens the
@@ -164,5 +184,6 @@ unwanted movement and intermittent freezes. Version 0.2.1 moves controller reads
 and logging off the render thread and gives rendering and UI maintenance one
 filter clock. The camera advances from each eligible world render. Stale
 controller snapshots are released after 250 ms and require release before
-reactivation. The new build has not yet established a hardware-level fix for
-the reported freezes; the next live test uses the same OpenTrack setup.
+reactivation. This has not yet established a hardware-level fix for the reported
+freezes. The 0.2.3 roll path also needs a live Windows game/Tobii test; the next
+live test uses the same OpenTrack setup.

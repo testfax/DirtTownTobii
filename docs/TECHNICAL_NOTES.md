@@ -2,18 +2,29 @@
 
 ## Native desktop camera
 
-The mod hooks one verified native world-rendering function. It checks the return
-address against two verified gameplay rendering call sites, reads the supported
-build's camera mode and occupied-vehicle state, and applies a head offset to a
-56-byte local copy of the renderer's camera argument. The renderer is called
-exactly once. The original camera, projection settings and game inputs are not
-written. The filter and camera composition are independent of accumulated frame
-count.
+The camera integration uses four hooks: the native world-rendering function,
+projection function, vertex uniform upload and fragment uniform upload. The
+world-rendering hook checks the return address against two verified gameplay
+rendering call sites, reads the supported build's camera mode and occupied-vehicle
+state, and applies a head offset to a 56-byte local copy of the renderer's camera
+argument. The renderer is called exactly once. The stored game camera and game
+inputs are not written. The filter and camera composition are independent of
+accumulated frame count. Native-menu hooks are separate and unchanged.
 
 Offsets are composed in the native camera's local basis. Source translation is
 in centimetres and converted to metres; angles are degrees and converted to the
-game's radians. The unknown/preserved camera lane, FOV and clipping fields are
-copied unchanged. Tracking is restricted to the occupied vehicle's cab view and
+game's radians. The camera lane at offset `0x2C` is preserved: writing that lane
+has not been established as a reliable way to produce visible roll in the native
+renderer. Head roll instead uses the native projection as its baseline and keeps
+the visible FOV, aspect and depth convention. A conservative FOV expansion applies
+only to the temporary culling camera so a tilted view does not reveal geometry
+discarded for the original unrolled bounds.
+
+The vertex and fragment uniform hooks keep the primary view, view-projection and
+inverse view-projection consistent with the roll transform. Matching is restricted
+to the primary slot-0, `0x850`-byte block and the exact active view-projection;
+mirror and auxiliary blocks remain unchanged. See `CAMERA_IMPLEMENTATION.md` for
+the matrix and scope details. Tracking is restricted to the occupied vehicle's cab view and
 the foreground game. Menus, chase view and on-foot views retain their original
 camera.
 
@@ -30,8 +41,9 @@ camera reference below; it is an independently built desktop integration.
 - Verified layout evidence: camera mode `Sim+0x33EE0`, active vehicle index
   `Sim+0x1506C`, player mode `Sim+0x15070`; cab mode is `1`, seated player mode is `2`.
 - The implementation also validates normalized SHA-256 fingerprints of the
-  renderer, projection function and two gameplay callers, and checks their call
-  relationships. Matching a filename alone is insufficient.
+  renderer, projection function, both uniform upload functions and two gameplay
+  callers, and checks their call relationships. Matching a filename alone is
+  insufficient.
 
 Future game builds deliberately remain disabled until their camera interface is
 validated. The game executable is read for verification and is never modified on
@@ -59,11 +71,18 @@ tracking cause the offset to decay toward the game camera. A sender that keeps
 transmitting its last pose while the physical tracker loses the user's face
 cannot be identified as stale by this packet format alone.
 
-This build provides head look. It does not provide independent gaze, roll, gaze
-selection, or modified game aiming/interaction rays. Those features are not
-claimed by the compiled package.
+The earlier application settings forced `gains[5]` to zero, and `CameraOffset`
+omitted roll even though the UDP decoder and pose filter already handled it.
+Version 0.2.3 removes both omissions, retains roll throughout the provider path,
+and applies it in the desktop renderer. The existing centering, jitter filter,
+smoothing, timeout return and tracking toggle cover all three rotation axes.
 
-## Live controls and input bindings (0.2.2)
+This build provides head look, including roll. It does not provide independent
+gaze, gaze selection, or modified game aiming/interaction rays. The new roll path
+still requires a live Windows game/Tobii test; source-level and automated checks
+alone do not establish its behavior on the user's hardware.
+
+## Live controls and input bindings (0.2.3)
 
 The panel uses the game's native UI functions from the exact full-build SDK
 profile. It verifies 23 UI entry points, the main-menu Quit call branch, and the
@@ -87,13 +106,19 @@ Head control names and documented purposes follow Tobii's Star Citizen guide.
 Numeric ranges and the filtering formulas are this mod's implementation; CIG's
 proprietary behavior is not claimed. Center Stabilization is a rotational dead
 zone in degrees. Position dead zones are three independent distances in cm;
-Position - Input Scale multiplies the resulting translation. Version 0.2.2
+Position - Input Scale multiplies the resulting translation. The retained 0.2.2
 defaults are yaw/pitch magnitude 2.00, rotational dead zone 1.00°, jitter width
 0.35°, translation enabled with all three position dead zones 0.30 cm, and
 focus recentering disabled. Auto Center is off by default. With it on, a stable pose within 3 cm / 3 degrees of neutral is
 held for 1.5 seconds, then absorbed with a 5-second exponential time constant.
 A deliberate small pose in that region can also be absorbed. Manual recentering
 resets the neutral immediately when valid data is available.
+
+**Head Sensitivity Roll** defaults to 1.00×. **Invert roll** and **Roll limit**
+appear in advanced controls; the limit defaults to 30° and is bounded to 0–60°.
+The signed `roll_gain` INI value stores sensitivity and inversion together,
+consistent with yaw and pitch. `roll_limit_degrees` persists the limit. Zero gain
+or zero limit disables roll. The panel's live camera-offset readout includes it.
 
 Jitter reduction uses a floating rotational dead band at every viewing angle,
 before applying sensitivity. Its default width is 0.35 physical degrees; zero
@@ -106,7 +131,7 @@ classified by this filter.
 
 The optional Steady view preset sets yaw/pitch magnitude to 1.5x, center and
 jitter widths to 0.5 degrees, and smoothing to 120 ms. It disables leaning,
-automatic centering and focus recentering. Bindings, inversions, limits,
+automatic centering and focus recentering. Roll sensitivity, bindings, inversions, limits,
 network settings and other position settings are preserved.
 
 Keyboard chords are observed with GetAsyncKeyState. Joystick buttons and hats
@@ -140,6 +165,13 @@ that file operation in a rendering callback. Later profile changes are not
 migrated again. Fresh profiles and Reset tracking settings use the same default
 values; the optional Steady view preset retains its distinct tuning.
 
+The roll update does not advance the defaults revision. An existing 0.2.2 INI
+with revision 1 gets missing `roll_gain` / `roll_limit_degrees` values from the
+defaults (1.00 / 30) without rerunning the requested-defaults migration. Explicit
+roll settings, including zero and negative gain, are retained through parsing and
+saving. Reset tracking settings restores roll defaults along with the other
+tracking settings and keeps key bindings.
+
 Event logging also uses a background worker. Render callbacks append to a
 bounded 256-record queue using try-lock; they never open, write or flush a log
 file. Under contention or saturation, records can be dropped and a count is
@@ -155,9 +187,9 @@ reported later. This intentionally avoids delaying a frame to preserve a log.
    adapter in this project supplies the camera write functionality.
 2. [Native camera research](https://github.com/ecke101/dirttown-vr-mod), MIT,
    commit `20c27983a4f9108086aea737054da3559f1773e7`.
-   Only function fingerprints, their PE resolver approach, native camera layout
-   and gameplay call-site knowledge are adapted. No VR rendering or runtime
-   code is included. The original license is retained in
+   Function fingerprints, the PE resolver approach, native camera layout,
+   gameplay call sites and uniform-layout research inform the desktop adapter.
+   No VR session, stereo rendering or VR runtime is included. The original license is retained in
    `licenses/CameraResearch-MIT.txt`.
 3. [OpenTrack 2026.1.0](https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0).
    `tracker-tobii`, `proto-udp`, `logic/main-settings.hpp` and
