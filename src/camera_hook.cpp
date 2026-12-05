@@ -5,6 +5,7 @@
 #include <MinHook.h>
 #include "camera_hook.hpp"
 #include "camera_math.hpp"
+#include "roll_math.hpp"
 #include "camera_profile.hpp"
 #include <atomic>
 #include <cstdio>
@@ -23,17 +24,34 @@
 namespace dirt_town_tobii {
 namespace {
 using NativeRender = void (*)(void*, void*, void*, const void*, float, void*);
+using NativeProjection = void* (*)(void*, const void*, float, float);
+using NativeUniform = void (*)(void*, std::uint32_t, const void*, std::uint32_t);
 NativeRender original_render = nullptr;
-void* hook_target = nullptr;
+NativeProjection original_projection = nullptr;
+NativeUniform original_vertex_uniform = nullptr, original_fragment_uniform = nullptr;
+std::array<void*, 4> hook_targets{};
 CameraProvider pose_provider = nullptr;
 void* provider_context = nullptr;
 CameraLogger logger = nullptr;
 std::atomic<bool> ready{false};
 std::atomic<std::uint64_t> applied_frames{0};
+std::atomic<std::uint64_t> roll_projections{0}, roll_views{0};
 CameraAddresses addresses{};
 uintptr_t module_base = 0;
 double counter_frequency = 1;
-bool minhook_owned = false;
+struct RollRenderContext {
+    NativeCamera* render_camera = nullptr;
+    alignas(32) NativeCamera projection_camera{};
+    double roll_deg = 0;
+    RollMatrices matrices{};
+    bool matrices_valid = false;
+};
+thread_local RollRenderContext* active_roll = nullptr;
+struct RollScope {
+    RollRenderContext* previous;
+    explicit RollScope(RollRenderContext* next) : previous(active_roll) { active_roll = next; }
+    ~RollScope() { active_roll = previous; }
+};
 
 void log(const std::string& text) noexcept {
     try { if (logger) logger(text.c_str()); } catch (...) {}
@@ -146,17 +164,64 @@ bool game_has_focus() {
     if (fg) GetWindowThreadProcessId(fg, &pid);
     return pid == GetCurrentProcessId();
 }
+
+void* projection_hook(void* output, const void* camera, float aspect, float far_z) {
+    auto* context = active_roll;
+    if (!context || camera != context->render_camera)
+        return original_projection(output, camera, aspect, far_z);
+    // The renderer's camera has an enlarged FOV only for CPU culling. Render
+    // with the untouched native optics and add roll to that native VP matrix.
+    void* result = original_projection(output, &context->projection_camera, aspect, far_z);
+    context->matrices_valid = false;
+    if (!output || !std::isfinite(aspect) || aspect <= 0) {
+        context->render_camera->fov = context->projection_camera.fov;
+        return result;
+    }
+    CameraMatrix native_vp{};
+    std::memcpy(native_vp.data(), output, sizeof(native_vp));
+    if (prepare_roll_matrices(context->projection_camera, context->roll_deg,
+                              native_vp, context->matrices)) {
+        std::memcpy(output, context->matrices.view_projection.data(), sizeof(CameraMatrix));
+        context->render_camera->fov = std::max(context->render_camera->fov,
+            roll_culling_fov(context->projection_camera.fov, context->roll_deg, aspect));
+        context->matrices_valid = true;
+        roll_projections.fetch_add(1, std::memory_order_relaxed);
+    } else context->render_camera->fov = context->projection_camera.fov;
+    return result;
+}
+
+const void* rolled_uniform(std::uint32_t slot, const void* data, std::uint32_t length,
+                           NativeViewBytes& copy) {
+    if (!active_roll || !active_roll->matrices_valid) return data;
+    const void* adjusted = patch_primary_roll_view(active_roll->matrices, slot, data, length, copy);
+    if (adjusted != data) roll_views.fetch_add(1, std::memory_order_relaxed);
+    return adjusted;
+}
+
+void vertex_uniform_hook(void* command, std::uint32_t slot, const void* data, std::uint32_t length) {
+    NativeViewBytes copy;
+    original_vertex_uniform(command, slot, rolled_uniform(slot, data, length, copy), length);
+}
+void fragment_uniform_hook(void* command, std::uint32_t slot, const void* data, std::uint32_t length) {
+    NativeViewBytes copy;
+    original_fragment_uniform(command, slot, rolled_uniform(slot, data, length, copy), length);
+}
+
 void render_hook(void* renderer, void* command, void* world, const void* camera, float time, void* extra) {
     const uintptr_t caller = reinterpret_cast<uintptr_t>(DTT_CALLER) - module_base;
     thread_local bool nested = false;
     if (nested || !ready.load(std::memory_order_acquire) ||
         (caller != addresses.gameplay_callers[0] && caller != addresses.gameplay_callers[1])) {
+        // Nested/auxiliary renders must never inherit a primary roll context.
+        RollScope scope(nullptr);
         original_render(renderer, command, world, camera, time, extra);
         return;
     }
     nested = true;
     struct Reset { bool& b; ~Reset(){ b = false; } } reset{nested};
     alignas(32) NativeCamera copy{};
+    RollRenderContext roll_context{};
+    bool use_roll = false;
     const void* final_camera = camera;
     try {
         LARGE_INTEGER stamp{}; QueryPerformanceCounter(&stamp);
@@ -175,6 +240,21 @@ void render_hook(void* renderer, void* command, void* world, const void* camera,
             read_world(world, 0x1506c, seat) && seat >= 0 && seat < 4096 &&
             copy_readable(camera, &source, sizeof(source)) && apply_camera_offset(source, offset, copy)) {
             final_camera = &copy;
+            if (offset.roll_deg != 0) {
+                // Verified full-build renderer dimensions: current render
+                // width at 0x140, height at 0x144. Read every frame so resize,
+                // ultrawide and portrait views get conservative CPU culling.
+                std::uint32_t width = 0, height = 0;
+                if (read_world(renderer, 0x140, width) && read_world(renderer, 0x144, height) &&
+                    width > 0 && height > 0 && width <= 65536 && height <= 65536) {
+                    roll_context.render_camera = &copy;
+                    roll_context.projection_camera = copy;
+                    roll_context.roll_deg = offset.roll_deg;
+                    copy.fov = roll_culling_fov(copy.fov, offset.roll_deg,
+                                                static_cast<double>(width) / height);
+                    use_roll = true;
+                }
+            }
             applied_frames.fetch_add(1, std::memory_order_relaxed);
         }
     } catch (const std::exception& e) {
@@ -185,7 +265,25 @@ void render_hook(void* renderer, void* command, void* world, const void* camera,
         ready.store(false, std::memory_order_release);
         log("Camera tracking stopped after an unexpected provider error");
     }
+    RollScope scope(use_roll ? &roll_context : nullptr);
     original_render(renderer, command, world, final_camera, time, extra);
+}
+
+bool any_camera_hooks() {
+    for (void* target : hook_targets) if (target) return true;
+    return false;
+}
+
+// Never use MH_ALL_HOOKS or uninitialize MinHook: another mod or our menu may
+// own hooks in the same process. Live trampolines remain resident until exit.
+void disable_camera_hooks(bool remove_unused) {
+    for (void*& target : hook_targets) {
+        if (!target) continue;
+        const MH_STATUS disabled = MH_DisableHook(target);
+        if (remove_unused && (disabled == MH_OK || disabled == MH_ERROR_DISABLED)) {
+            if (MH_RemoveHook(target) == MH_OK) target = nullptr;
+        }
+    }
 }
 }
 
@@ -193,7 +291,8 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
     if (ready.load(std::memory_order_acquire)) return true;
     logger = log_callback;
     if (!provider) { log("Cannot install camera hook: missing tracking provider"); return false; }
-    if (hook_target) { log("Camera hook cannot be reinstalled in this process; restart Dirt Town"); return false; }
+    if (any_camera_hooks()) { log("Camera hook cannot be reinstalled in this process; restart Dirt Town"); return false; }
+    bool activation_attempted = false;
     try {
         const std::string hash = executable_hash();
         if (hash != kSupportedExecutableSha256)
@@ -208,40 +307,51 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
         const MH_STATUS init = MH_Initialize();
         if (init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED)
             throw std::runtime_error(std::string("MinHook initialization failed: ") + MH_StatusToString(init));
-        minhook_owned = init == MH_OK;
         pose_provider = provider; provider_context = context;
-        hook_target = reinterpret_cast<void*>(module_base + addresses.renderer);
-        const MH_STATUS created = MH_CreateHook(hook_target, reinterpret_cast<void*>(&render_hook),
-                                                reinterpret_cast<void**>(&original_render));
-        if (created != MH_OK) {
-            hook_target = nullptr;
-            throw std::runtime_error(std::string("Camera hook creation failed: ") + MH_StatusToString(created));
+        auto create = [&](unsigned index, std::uint32_t rva, void* detour, void** original) {
+            void* target = reinterpret_cast<void*>(module_base + rva);
+            const MH_STATUS status = MH_CreateHook(target, detour, original);
+            if (status != MH_OK)
+                throw std::runtime_error(std::string("Camera hook creation failed: ") + MH_StatusToString(status));
+            hook_targets[index] = target;
+        };
+        create(0, addresses.renderer, reinterpret_cast<void*>(&render_hook),
+               reinterpret_cast<void**>(&original_render));
+        create(1, addresses.projection, reinterpret_cast<void*>(&projection_hook),
+               reinterpret_cast<void**>(&original_projection));
+        create(2, addresses.vertex_uniforms, reinterpret_cast<void*>(&vertex_uniform_hook),
+               reinterpret_cast<void**>(&original_vertex_uniform));
+        create(3, addresses.fragment_uniforms, reinterpret_cast<void*>(&fragment_uniform_hook),
+               reinterpret_cast<void**>(&original_fragment_uniform));
+        // Activate the matrix dependencies before the render hook can publish
+        // a roll context. Do not consume another component's queued operations.
+        for (unsigned index : {1u, 2u, 3u, 0u}) {
+            activation_attempted = true;
+            const MH_STATUS enabled = MH_EnableHook(hook_targets[index]);
+            if (enabled != MH_OK)
+                throw std::runtime_error(std::string("Camera hook activation failed: ") + MH_StatusToString(enabled));
         }
         ready.store(true, std::memory_order_release);
-        const MH_STATUS enabled = MH_EnableHook(hook_target);
-        if (enabled != MH_OK) {
-            ready.store(false, std::memory_order_release);
-            MH_RemoveHook(hook_target); hook_target = nullptr; original_render = nullptr;
-            throw std::runtime_error(std::string("Camera hook activation failed: ") + MH_StatusToString(enabled));
-        }
         char details[240];
-        std::snprintf(details, sizeof(details), "Desktop cab camera hook active: renderer=0x%X; gameplay callers=0x%X,0x%X; Steam build 27140130 verified",
+        std::snprintf(details, sizeof(details), "Desktop cab camera hooks active (yaw/pitch/roll): renderer=0x%X; gameplay callers=0x%X,0x%X; Steam build 27140130 verified",
                       addresses.renderer, addresses.gameplay_callers[0], addresses.gameplay_callers[1]);
         log(details);
         return true;
     } catch (const std::exception& e) {
         ready.store(false, std::memory_order_release);
-        if (minhook_owned && !hook_target) { MH_Uninitialize(); minhook_owned = false; }
+        disable_camera_hooks(!activation_attempted);
         log(e.what());
         return false;
     }
 }
 void shutdown_camera_hook() {
     ready.store(false, std::memory_order_release);
-    if (hook_target) MH_DisableHook(hook_target);
+    disable_camera_hooks(false);
     // Do not free the trampoline while a render thread may still be inside it.
     // This DLL and its callback context remain resident until normal game exit.
 }
 bool camera_hook_ready() { return ready.load(std::memory_order_acquire); }
 std::uint64_t camera_frames_applied() { return applied_frames.load(std::memory_order_relaxed); }
+std::uint64_t camera_roll_projections_applied() { return roll_projections.load(std::memory_order_relaxed); }
+std::uint64_t camera_roll_views_applied() { return roll_views.load(std::memory_order_relaxed); }
 }

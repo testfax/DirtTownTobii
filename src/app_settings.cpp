@@ -27,7 +27,6 @@ constexpr const char* binding_keys[] = {"toggle", "recenter", "hold", "menu"};
 
 AppSettings::AppSettings() {
     tracking.gains[0] = -1.0; // OpenTrack left-positive to native right-positive.
-    tracking.gains[5] = 0.0;  // The verified native camera has no roll channel.
     tracking.translation_deadzones_cm.fill(tracking.translation_deadzone_cm);
     bindings[0] = key(121); // F10
     bindings[1] = key(120); // F9
@@ -106,11 +105,12 @@ AppSettings parse_settings(std::string_view text, std::vector<std::string>* warn
     result.enabled = number("enabled", 1, 0, 1) >= .5;
     result.recenter_on_focus = number("recenter_on_focus", result.recenter_on_focus ? 1 : 0, 0, 1) >= .5;
     result.defaults_revision = static_cast<unsigned>(number("defaults_revision", 0, 0, 1000000));
-    constexpr const char* gain_names[] = {"x_gain", "y_gain", "z_gain", "yaw_gain", "pitch_gain"};
-    for (unsigned i = 0; i < 5; ++i) t.gains[i] = number(gain_names[i], t.gains[i], -10, 10);
+    constexpr const char* gain_names[] = {"x_gain", "y_gain", "z_gain", "yaw_gain", "pitch_gain", "roll_gain"};
+    for (unsigned i = 0; i < t.gains.size(); ++i) t.gains[i] = number(gain_names[i], t.gains[i], -10, 10);
     t.max_translation_cm = number("translation_limit_cm", 20, 0, 50);
     t.max_yaw_deg = number("yaw_limit_degrees", 140, 0, 170);
     t.max_pitch_deg = number("pitch_limit_degrees", 80, 0, 89);
+    t.max_roll_deg = number("roll_limit_degrees", t.max_roll_deg, 0, 60);
     t.rotation_deadzone_deg = number("deadzone_degrees", t.rotation_deadzone_deg, 0, 10);
     t.jitter_reduction_degrees = number("jitter_reduction_degrees", t.jitter_reduction_degrees, 0, 3);
     t.translation_deadzone_cm = number("translation_deadzone_cm", t.translation_deadzone_cm, 0, 10);
@@ -144,15 +144,16 @@ std::string serialize_settings(const AppSettings& settings) {
     const auto& t = settings.tracking;
     std::ostringstream output; output.imbue(std::locale::classic());
     output << std::setprecision(17);
-    output << "; DirtTownTobii 0.2.2. Adjust live in the in-game Tobii controls panel.\n"
+    output << "; DirtTownTobii 0.2.3. Adjust live in the in-game Tobii controls panel.\n"
               "; Ctrl+F8 opens the panel; if the mouse remains locked, press Esc first.\n"
               "; Values use this mod's documented units, not an undocumented SC curve.\n"
               "[tracking]\n";
     auto write = [&](const char* name, auto value) { output << name << '=' << value << '\n'; };
     write("defaults_revision", settings.defaults_revision);
     write("port", settings.port); write("enabled", settings.enabled ? 1 : 0);
-    write("yaw_gain", t.gains[3]); write("pitch_gain", t.gains[4]);
+    write("yaw_gain", t.gains[3]); write("pitch_gain", t.gains[4]); write("roll_gain", t.gains[5]);
     write("yaw_limit_degrees", t.max_yaw_deg); write("pitch_limit_degrees", t.max_pitch_deg);
+    write("roll_limit_degrees", t.max_roll_deg);
     write("deadzone_degrees", t.rotation_deadzone_deg);
     write("jitter_reduction_degrees", t.jitter_reduction_degrees);
     write("auto_center_enabled", t.auto_center_enabled ? 1 : 0);

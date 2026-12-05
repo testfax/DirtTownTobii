@@ -5,13 +5,13 @@ namespace dirt_town_tobii {
 // Local native camera coordinates: +X right, +Y up, +Z backward; angles degrees.
 struct CameraOffset {
     double x_cm = 0, y_cm = 0, z_cm = 0;
-    double yaw_deg = 0, pitch_deg = 0;
+    double yaw_deg = 0, pitch_deg = 0, roll_deg = 0;
     bool active = false;
 };
 using CameraProvider = CameraOffset (*)(void* context, double now_seconds, double dt_seconds);
 using CameraLogger = void (*)(const char* message);
 
-// Windows x64. Installs one desktop renderer hook for the verified Steam build.
+// Windows x64. Installs desktop camera/matrix hooks for the verified Steam build.
 // The provider is invoked on the rendering thread once per gameplay render.
 // It must be fast and must not throw. Original game rendering always runs once.
 bool install_camera_hook(CameraProvider provider, void* context, CameraLogger logger);
@@ -19,4 +19,6 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
 void shutdown_camera_hook();
 bool camera_hook_ready();
 std::uint64_t camera_frames_applied();
+std::uint64_t camera_roll_projections_applied();
+std::uint64_t camera_roll_views_applied();
 }

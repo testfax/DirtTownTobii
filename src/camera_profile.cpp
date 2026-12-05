@@ -47,6 +47,17 @@ inline constexpr CodeSignature projectionCode{482,
     "0652d2929eeb3e30f0ab69e984722f0b074f46182fed6cb3bd6d24c872b9ab56",
     "0EJEGE"};
 
+inline constexpr CodeSignature vertexCode{183,
+    "68c54fcc4cdbb526e840ff8ce1f8e4989b8a56a6bd6f84163ce763446a6febb8",
+    "/KDDBTFDDFMDF"};
+inline constexpr CodeSignature fragmentCode{183,
+    "8a921139f7f878ff1d828b36fe237fb696a86bd79a064386084e64a94737d983",
+    "/KDDBTFDDFMDF"};
+inline constexpr CodeSignature fullViewCode{6559,
+    "978d4414063f3dd3bd36abecf2b0202390644c28cb79da048fd5de31030ee97a",
+    "//T//////Z/j/CrEO///////O/c/N//eZEV/EKRB/////////////Pf//NE////////lJ////GO/2J/9///////K///N"
+    "///////HL////////5Ec"};
+
 
 template <class T> T read(std::string_view bytes, size_t offset) {
     if (offset > bytes.size() || sizeof(T) > bytes.size() - offset)
@@ -211,11 +222,15 @@ CameraAddresses resolve_camera_addresses(std::string_view bytes, uintptr_t mappe
     CameraAddresses out{};
     out.renderer = find_function(image, fullRenderCode, "world renderer", hash256);
     out.projection = find_function(image, projectionCode, "camera projection", hash256);
+    out.vertex_uniforms = find_function(image, vertexCode, "vertex camera uniforms", hash256);
+    out.fragment_uniforms = find_function(image, fragmentCode, "fragment camera uniforms", hash256);
+    out.view_builder = find_function(image, fullViewCode, "camera View builder", hash256);
     const auto first = find_function(image, fullPlay1Code, "gameplay renderer caller", hash256);
     const auto second = find_function(image, fullPlay2Code, "alternate gameplay renderer caller", hash256);
     verify_call(image, first + 0x258, out.renderer);
     verify_call(image, second + 0x153, out.renderer);
     verify_call(image, out.renderer + 0x7b5, out.projection);
+    verify_call(image, out.renderer + 0x3faa, out.view_builder);
     out.gameplay_callers = {first + 0x25c, second + 0x157};
     return out;
 }

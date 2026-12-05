@@ -33,10 +33,14 @@ inline bool apply_camera_offset(const NativeCamera& source, const CameraOffset& 
                                 NativeCamera& output) {
     std::memcpy(&output, &source, sizeof(output));
     if (!head.active || !valid_native_camera(source)) return false;
-    const double values[]{head.x_cm, head.y_cm, head.z_cm, head.yaw_deg, head.pitch_deg};
+    const double values[]{head.x_cm, head.y_cm, head.z_cm, head.yaw_deg, head.pitch_deg, head.roll_deg};
     for (double v : values) if (!std::isfinite(v)) return false;
     if (std::abs(head.x_cm) > 300 || std::abs(head.y_cm) > 300 || std::abs(head.z_cm) > 300 ||
-        std::abs(head.yaw_deg) > 360 || std::abs(head.pitch_deg) > 180) return false;
+        std::abs(head.yaw_deg) > 360 || std::abs(head.pitch_deg) > 180 ||
+        std::abs(head.roll_deg) > 360) return false;
+    // Native yaw/pitch and position still use the established composition.
+    // Roll is applied to the desktop view matrices by the render-scoped hooks;
+    // the undocumented native field at 0x2c must remain untouched.
     if (head.x_cm == 0 && head.y_cm == 0 && head.z_cm == 0 &&
         head.yaw_deg == 0 && head.pitch_deg == 0) return true;
     constexpr double pi = 3.1415926535897932384626433832795;

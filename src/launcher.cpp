@@ -348,7 +348,7 @@ int wmain(int argc, wchar_t** argv) {
                 return 0;
             } else throw std::runtime_error("Unknown or incomplete option. Use --help.");
         }
-        print(L"Dirt Town Tobii camera launcher 0.2.2");
+        print(L"Dirt Town Tobii camera launcher 0.2.3");
         const fs::path ownDirectory = modulePath().parent_path();
         const fs::path dll = ownDirectory / kDll;
         if (!fs::is_regular_file(dll)) throw std::runtime_error("DirtTownTobii.dll is missing. Extract the whole ZIP before running the launcher.");

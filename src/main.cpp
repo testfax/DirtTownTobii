@@ -11,6 +11,7 @@
 #include "camera_hook.hpp"
 #include "native_menu.hpp"
 #include "tracking_clock.hpp"
+#include "tracking_camera.hpp"
 
 #include <algorithm>
 #include <array>
@@ -99,6 +100,7 @@ struct Runtime {
     bool hold_active = false;
     bool receiving_last = false;
     bool applied_reported = false;
+    bool roll_applied_reported = false;
     bool foreground_last = true;
     bool advanced_open = false;
     double previous_status_time = 0;
@@ -185,6 +187,11 @@ void update_tracking(Runtime& runtime, double now, double /*callback_dt*/, bool 
         log_message("Camera override has been applied to a first-person vehicle render.");
         runtime.applied_reported = true;
     }
+    if (!runtime.roll_applied_reported && camera_roll_projections_applied() > 0 &&
+        camera_roll_views_applied() > 0) {
+        log_message("Head roll has reached both the desktop camera projection and its primary view uniforms.");
+        runtime.roll_applied_reported = true;
+    }
 }
 
 void toggle_tracking(Runtime& runtime) {
@@ -221,9 +228,7 @@ CameraOffset provide_camera(void* context, double now, double dt) noexcept {
         // Never hold a camera pose waiting for an ImGui frame. The shared clock
         // accounts each real interval once if UI and renderer both update it.
         update_tracking(runtime, now, dt, foreground);
-        const auto& output = runtime.output;
-        return {output.offset.x_cm, output.offset.y_cm, output.offset.z_cm,
-            output.offset.yaw_deg, output.offset.pitch_deg, output.accepted_packets > 0};
+        return camera_offset_from_tracking(runtime.output);
     } catch (...) { return {}; }
 }
 
@@ -294,7 +299,8 @@ void menu_draw(void* context, NativeMenuUi& ui) {
     ui.text(runtime.output.receiving ? "Tracking data received" : "Waiting for OpenTrack tracking data",
             runtime.output.receiving ? MenuTextTone::Good : MenuTextTone::Warning);
     char pose[160];
-    std::snprintf(pose, sizeof(pose), "Camera offset   yaw %.1f deg   pitch %.1f deg", runtime.output.offset.yaw_deg, runtime.output.offset.pitch_deg);
+    std::snprintf(pose, sizeof(pose), "Camera offset   yaw %.1f deg   pitch %.1f deg   roll %.1f deg",
+                  runtime.output.offset.yaw_deg, runtime.output.offset.pitch_deg, runtime.output.offset.roll_deg);
     ui.text(pose, MenuTextTone::Muted);
     modified |= ui.checkbox("tracking_enabled", "Head Tracking - Enabled", settings.enabled);
     if (ui.button("recenter_now", "Re-center now")) runtime.tracker.recenter();
@@ -310,11 +316,15 @@ void menu_draw(void* context, NativeMenuUi& ui) {
     ui.text("Use the smaller increments for fine changes.", MenuTextTone::Muted);
     double yaw = std::abs(tracking.gains[3]);
     double pitch = std::abs(tracking.gains[4]);
+    double roll = std::abs(tracking.gains[5]);
     if (ui.slider("head_yaw", "Head Sensitivity Yaw", yaw, 0, 10, .05, "%.2f x")) {
         tracking.gains[3] = std::copysign(yaw, tracking.gains[3]); modified = true;
     }
     if (ui.slider("head_pitch", "Head Sensitivity Pitch", pitch, 0, 10, .05, "%.2f x")) {
         tracking.gains[4] = std::copysign(pitch, tracking.gains[4]); modified = true;
+    }
+    if (ui.slider("head_roll", "Head Sensitivity Roll", roll, 0, 10, .05, "%.2f x")) {
+        tracking.gains[5] = std::copysign(roll, tracking.gains[5]); modified = true;
     }
     modified |= ui.slider("center_stabilization", "Center Stabilization", tracking.rotation_deadzone_deg, 0, 10, .05, "%.2f deg");
     modified |= ui.slider("jitter_reduction", "Jitter reduction at all viewing angles", tracking.jitter_reduction_degrees, 0, 3, .05, "%.2f deg");
@@ -368,10 +378,13 @@ void menu_draw(void* context, NativeMenuUi& ui) {
     if (runtime.advanced_open) {
         bool invert_yaw = std::signbit(tracking.gains[3]);
         bool invert_pitch = std::signbit(tracking.gains[4]);
+        bool invert_roll = std::signbit(tracking.gains[5]);
         if (ui.checkbox("invert_yaw", "Invert yaw", invert_yaw)) { tracking.gains[3] = std::copysign(std::abs(tracking.gains[3]), invert_yaw ? -1.0 : 1.0); modified = true; }
         if (ui.checkbox("invert_pitch", "Invert pitch", invert_pitch)) { tracking.gains[4] = std::copysign(std::abs(tracking.gains[4]), invert_pitch ? -1.0 : 1.0); modified = true; }
+        if (ui.checkbox("invert_roll", "Invert roll", invert_roll)) { tracking.gains[5] = std::copysign(std::abs(tracking.gains[5]), invert_roll ? -1.0 : 1.0); modified = true; }
         modified |= ui.slider("yaw_limit", "Yaw limit", tracking.max_yaw_deg, 0, 170, 1, "%.0f deg");
         modified |= ui.slider("pitch_limit", "Pitch limit", tracking.max_pitch_deg, 0, 89, 1, "%.0f deg");
+        modified |= ui.slider("roll_limit", "Roll limit", tracking.max_roll_deg, 0, 60, 1, "%.0f deg");
         modified |= ui.slider("lean_limit", "Position limit", tracking.max_translation_cm, 0, 50, .5, "%.1f cm");
         double smoothing_ms = tracking.smoothing_seconds * 1000;
         if (ui.slider("smoothing", "Smoothing", smoothing_ms, 0, 2000, 5, "%.0f ms")) { tracking.smoothing_seconds = smoothing_ms / 1000; modified = true; }
@@ -406,7 +419,7 @@ DWORD WINAPI initialize(void*) {
         g_directory = module_directory();
         if (g_directory.empty()) { signal_result(false); return 1; }
         initialize_async_log(g_directory);
-        log_message("DirtTownTobii 0.2.2 starting. Requested defaults and Settings/Esc menu access.");
+        log_message("DirtTownTobii 0.2.3 starting. Desktop head roll and adjustable roll controls.");
         auto runtime = std::make_unique<Runtime>();
         bool defaults_updated = false;
         runtime->settings = load_settings(defaults_updated);

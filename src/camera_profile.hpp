@@ -11,6 +11,7 @@ inline constexpr const char* kSupportedExecutableSha256 =
 struct CameraAddresses {
     uint32_t renderer = 0;
     uint32_t projection = 0;
+    uint32_t vertex_uniforms = 0, fragment_uniforms = 0, view_builder = 0;
     std::array<uint32_t, 2> gameplay_callers{};
 };
 using Sha256Function = std::string (*)(std::string_view);
