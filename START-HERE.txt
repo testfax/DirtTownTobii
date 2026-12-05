@@ -1,4 +1,4 @@
-DIRT TOWN TOBII 0.2.2 - DEFAULTS AND ESC MENU UPDATE
+DIRT TOWN TOBII 0.2.3 - HEAD ROLL UPDATE
 
 The ZIP contains the compiled Windows x64 launcher and camera DLL.
 You do not need to run Build.bat.
@@ -21,19 +21,30 @@ UPGRADING YOUR WORKING SETUP
    Tobii is also available beside Settings on the main menu; Ctrl+F8 opens
    the same panel. Beside Quit is retained as a main-menu fallback location.
 
-5. The updated defaults apply automatically once to older mod INI files.
-   Wait for "Saved. All changes are active." Your current INI is backed up as
-   DirtTownTobii.ini.pre-0.2.2.bak. Key bindings, axis inversions and unrelated
-   settings are preserved. Later changes you make survive restarting.
+5. Head Sensitivity Roll now defaults to 1.00x. Show advanced controls includes
+   Invert roll and Roll limit (30 degrees by default, adjustable from 0 to 60).
+   Existing 0.2.2 settings and bindings are kept; missing roll settings acquire
+   these defaults without repeating the previous defaults migration.
 
-6. Close the panel, look straight ahead and press your recenter key
-   (F9 by default). To change bindings, use Bind, release held controls, then
-   press a key or joystick button/hat. Esc cancels capture.
+6. Close the panel, hold your head upright, look straight ahead and press your
+   recenter key (F9 by default). Tilt your head toward either shoulder to check
+   roll. To change bindings, use Bind, release held controls, then press a key
+   or joystick button/hat. Esc cancels capture. After editing controls, wait for
+   "Saved. All changes are active." before exiting.
+
+The previous version accepted roll data from OpenTrack but set its sensitivity
+to zero and omitted the axis from the renderer. This update connects it through
+the desktop rendering path. The OpenTrack profile does not need replacing.
+
+If upgrading from before 0.2.2, the original one-time defaults migration still
+applies and keeps DirtTownTobii.ini.pre-0.2.2.bak. Existing revision-1 settings
+are not reset. All previous default values below remain the same.
 
 TRACKING DEFAULTS
   Re-center when returning to the game       OFF
   Head Sensitivity Yaw                       2.00x
   Head Sensitivity Pitch                     2.00x
+  Head Sensitivity Roll                      1.00x
   Center Stabilization                      1.00 degrees
   Jitter reduction at all viewing angles     0.35 degrees
   Auto Center Enabled                       OFF
@@ -45,6 +56,8 @@ TRACKING DEFAULTS
 Reset tracking settings restores these defaults and keeps your key bindings.
 Steady view preset is a separate optional preset with different values;
 it is not needed to apply this update.
+Roll shares center stabilization, jitter reduction, smoothing and recentering
+with yaw and pitch. Steady view preserves your roll sensitivity and limit.
 
 DEFAULT KEYS
   F9       Re-center Head Tracking Device
@@ -64,8 +77,8 @@ Exit Tobii Game Hub from its tray icon. Keep Tobii Experience running.
 
 SUPPORTED: full Steam build 27140130. Other builds are refused.
 This release retains the 0.2.1 timing and controller-thread changes.
-The new Escape-menu entry and previously reported freeze behavior still need
-live validation; see docs/VALIDATION.md.
+Head roll in the Windows game with Tobii, the Escape-menu entry and previously
+reported freeze behavior still need live validation; see docs/VALIDATION.md.
 
 Control names follow Star Citizen; this mod uses the displayed units and its
 own response implementation. Input remains head-only. Recenter calibrates head

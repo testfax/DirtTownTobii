@@ -1,5 +1,28 @@
 # Changes
 
+## 0.2.3 — 2026-12-05
+
+- Connect head roll from OpenTrack through the filter, camera provider and desktop
+  renderer. Previously the application forced roll gain to zero and the camera
+  provider did not carry the axis, despite accepting roll in UDP packets.
+- Add Head Sensitivity Roll (default 1.00×), advanced Invert roll and Roll limit
+  (default 30°, range 0–60°), and roll in the live camera-offset readout. Roll uses
+  the existing center stabilization, jitter reduction, smoothing and recentering.
+- Apply roll through the native desktop projection and matched primary vertex/
+  fragment camera uniforms. The camera integration now has four hooks; the
+  original native field at `0x2C` stays preserved. No VR runtime is introduced.
+- Preserve existing 0.2.2 settings and bindings. Missing `roll_gain` and
+  `roll_limit_degrees` use their new defaults, with `defaults_revision=1`
+  unchanged, so the prior defaults migration is not repeated. Reset tracking
+  restores roll defaults; Steady view preserves configured roll sensitivity and
+  limit. Existing backup names and the older migration remain unchanged.
+- Keep the requested yaw/pitch, stabilization and position defaults, the Tobii
+  Escape-menu entry, and previous timing/controller-thread changes. Upgrade by
+  replacing the EXE and DLL together while retaining the INI and OpenTrack profile.
+
+Live Windows game/Tobii validation of roll remains pending. This change continues
+to calibrate head neutral; it does not add a native vehicle-forward reset.
+
 ## 0.2.2 — 2026-12-05
 
 - Update the defaults: 2.00× yaw and pitch sensitivity, 1.00° center
