@@ -1,0 +1,75 @@
+DIRT TOWN TOBII 0.2.2 - DEFAULTS AND ESC MENU UPDATE
+
+The ZIP contains the compiled Windows x64 launcher and camera DLL.
+You do not need to run Build.bat.
+
+UPGRADING YOUR WORKING SETUP
+
+1. Close Dirt Town. Extract the new ZIP separately, then copy its
+   DirtTownTobii.exe and DirtTownTobii.dll into your existing mod folder.
+   Replace those two files. KEEP your existing root DirtTownTobii.ini
+   so your key bindings survive.
+
+2. Keep Tobii Experience running. Start the existing DirtTownTobii.ini profile
+   in OpenTrack. That profile has not changed.
+
+3. Start DirtTownTobii.exe at the same permission level as Steam. If Steam
+   runs as administrator, right-click the launcher > Run as administrator.
+   Wait for "Camera hook initialized".
+
+4. While in a game session, press Esc and click Tobii beside Settings.
+   Tobii is also available beside Settings on the main menu; Ctrl+F8 opens
+   the same panel. Beside Quit is retained as a main-menu fallback location.
+
+5. The updated defaults apply automatically once to older mod INI files.
+   Wait for "Saved. All changes are active." Your current INI is backed up as
+   DirtTownTobii.ini.pre-0.2.2.bak. Key bindings, axis inversions and unrelated
+   settings are preserved. Later changes you make survive restarting.
+
+6. Close the panel, look straight ahead and press your recenter key
+   (F9 by default). To change bindings, use Bind, release held controls, then
+   press a key or joystick button/hat. Esc cancels capture.
+
+TRACKING DEFAULTS
+  Re-center when returning to the game       OFF
+  Head Sensitivity Yaw                       2.00x
+  Head Sensitivity Pitch                     2.00x
+  Center Stabilization                      1.00 degrees
+  Jitter reduction at all viewing angles     0.35 degrees
+  Auto Center Enabled                       OFF
+  Use Position Offsets in Cockpits           ON
+  Dead Zone Left / Right                     0.30 cm
+  Dead Zone Forward / Back                   0.30 cm
+  Dead Zone Up / Down                        0.30 cm
+
+Reset tracking settings restores these defaults and keeps your key bindings.
+Steady view preset is a separate optional preset with different values;
+it is not needed to apply this update.
+
+DEFAULT KEYS
+  F9       Re-center Head Tracking Device
+  F10      Enable Head Tracking (Toggle)
+  Ctrl+F8  Open Tobii Controls
+  Unbound  Head Tracking (Hold) - temporarily enables tracking when toggled off
+
+Joystick bindings identify the specific stick; existing device mappings remain.
+The Tobii panel is separate from the game's Controls > CAMERA rows.
+
+FIRST INSTALLATION ONLY
+Install OpenTrack 2026.1.0:
+https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0
+Run InstallOpenTrackProfile.bat and choose DirtTownTobii.ini in OpenTrack.
+Input: Tobii Eye Tracker. Output: UDP over network. Filter: empty. Click Start.
+Exit Tobii Game Hub from its tray icon. Keep Tobii Experience running.
+
+SUPPORTED: full Steam build 27140130. Other builds are refused.
+This release retains the 0.2.1 timing and controller-thread changes.
+The new Escape-menu entry and previously reported freeze behavior still need
+live validation; see docs/VALIDATION.md.
+
+Control names follow Star Citizen; this mod uses the displayed units and its
+own response implementation. Input remains head-only. Recenter calibrates head
+neutral; this update does not add a native vehicle-forward reset or gaze data.
+
+If something fails, read DirtTownTobii.log beside the launcher.
+README.md covers all controls, saving, troubleshooting and removal.

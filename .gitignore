@@ -1,0 +1,26 @@
+# Local build output
+/bin/
+/build/
+/out/
+*.o
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+
+# Local logs and settings backups
+*.log
+*.bak
+*.tmp
+*.tmp.*
+
+# Development caches
+__pycache__/
+*.py[cod]
+.vs/
+
+# Root and profiles/*.ini are tracked example configurations.
+# downloads/DirtTownTobii.zip is the intentional prebuilt distribution.

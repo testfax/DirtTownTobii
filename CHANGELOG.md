@@ -1,0 +1,66 @@
+# Changes
+
+## 0.2.2 — 2026-12-05
+
+- Update the defaults: 2.00× yaw and pitch sensitivity, 1.00° center
+  stabilization, 0.35° all-angle jitter reduction, cockpit position offsets on,
+  and 0.30 cm for each position dead zone. Auto Center and recentering when
+  returning to the game are off.
+- Apply those values once to older mod INI files while preserving key bindings,
+  axis inversion and unrelated settings. Save a dedicated pre-update INI backup
+  and persist a defaults revision so later user adjustments survive restart.
+- Make Reset tracking settings restore the new defaults. Retain Steady view as
+  an optional separate preset instead of recommending it during upgrade.
+- Add Tobii beside the native Settings button in the in-session Escape menu
+  and main menu, retaining the existing Quit fallback and Ctrl+F8 access.
+  Reuse the verified native button function and deduplicate the entry per frame.
+- Retain the 0.2.1 camera timing, background controller reads and logging fixes.
+
+Live confirmation of the new menu placement remains pending. This update does
+not change head-neutral recentering into a native vehicle-forward reset.
+
+## 0.2.1 — 2026-12-05
+
+- Advance tracking from every eligible world render, sharing one monotonic
+  filter clock with UI maintenance. Avoid duplicate steps and large catch-up
+  steps after a gap.
+- Move controller discovery and DirectInput reads off the rendering thread.
+  Expire controller snapshots after 250 ms and require release on recovery.
+  Keyboard input remains immediate in the UI frame.
+- Move log file writes off the rendering thread.
+- Add all-angle jitter reduction, defaulting to 0.35 physical head degrees.
+  Zero disables it. No timed pose hold or spike-confirmation gate was added.
+- Add a Steady view preset: 1.50x yaw/pitch with inversion retained, 0.50-degree
+  center stabilization and jitter reduction, 120ms smoothing, with auto-center,
+  leaning and focus recentering off. Preserve bindings and other settings.
+- Keep existing INI files and OpenTrack profiles compatible. Replace only the
+  EXE and DLL when updating an existing installation.
+
+These changes address identified blocking and timing problems following the
+tester reports of wandering and intermittent freezes. Automated checks and a
+successful build do not confirm a fix on the affected hardware; live validation
+of this revision is pending.
+
+## 0.2.0 — 2026-12-05
+
+- Added a native in-game Tobii controls panel, a main-menu entry, and Ctrl+F8 access.
+- Added live head sensitivity, center stabilization, optional auto-centering,
+  position scale, independent position dead zones, and advanced camera limits.
+- Added click-to-bind keyboard chords, extra mouse buttons, and individual
+  joystick buttons/hats for toggle, recenter, hold and opening the panel.
+- Added release-before-trigger handling across focus changes and reconnects.
+- Added background autosave with status, atomic INI replacement, and a one-time
+  backup. Earlier settings files and numeric F9/F10 bindings remain compatible.
+- Added exact-build UI/cursor verification and preserved the camera fallback
+  when the optional UI is unavailable.
+- Improved launcher access-denied guidance and controls-initialization reporting.
+
+The panel is separate from the game's built-in CAMERA section. Head-control
+names follow Star Citizen, while numeric units and response algorithms are this
+mod's implementation. The input remains head-only; no independent gaze controls
+or VR runtime were added.
+
+## 0.1.0
+
+- Initial desktop first-person vehicle camera hook and OpenTrack UDP input.
+- Supported full Steam build 27140130; a tester confirmed camera tracking works.
