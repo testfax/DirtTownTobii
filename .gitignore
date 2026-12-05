@@ -11,6 +11,10 @@
 *.dll
 *.exe
 
+# Ready-to-run files at the repository root.
+!/DirtTownTobii.exe
+!/DirtTownTobii.dll
+
 # Local logs and settings backups
 *.log
 *.bak
@@ -22,5 +26,5 @@ __pycache__/
 *.py[cod]
 .vs/
 
-# Root and profiles/*.ini are tracked example configurations.
-# downloads/DirtTownTobii.zip is the intentional prebuilt distribution.
+# Root and setup/profiles/*.ini are tracked example configurations.
+# downloads/DirtTownTobii.zip is the app-only distribution.

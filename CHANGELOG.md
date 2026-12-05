@@ -2,6 +2,10 @@
 
 ## 0.2.3 — 2026-12-05
 
+- Simplify packaging: put the prebuilt EXE/DLL at the repository's top level,
+  flatten the app ZIP, group first-time OpenTrack files under `setup`, and keep
+  source/tests/build tools in the repository. Runtime binaries are unchanged.
+
 - Connect head roll from OpenTrack through the filter, camera provider and desktop
   renderer. Previously the application forced roll gain to zero and the camera
   provider did not carry the axis, despite accepting roll in UDP packets.

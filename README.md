@@ -5,10 +5,14 @@
 **Download:** [DirtTownTobii.zip](downloads/DirtTownTobii.zip?raw=1) ·
 [SHA-256 checksum](downloads/DirtTownTobii.zip.sha256)
 
-The download contains the compiled Windows launcher and DLL, setup files, and
-complete source. Use that ZIP to install the mod. A repository clone contains
-the source and build scripts; building the launcher and DLL requires the
-toolchain described under **Remove or rebuild** below.
+**Extract once, then run DirtTownTobii.exe.** The launcher, DLL, settings and
+short guide are directly inside the downloaded ZIP. One-time OpenTrack setup is
+in **setup**. Source code, tests and build tools stay in this repository.
+
+The repository also includes **DirtTownTobii.exe** and **DirtTownTobii.dll** at
+its top level. If you use GitHub's **Code → Download ZIP**, extract it and open
+the resulting repository folder to run the EXE directly. No second ZIP needs
+extracting and no build is required.
 
 Tobii Eye Tracker 5 head tracking for Dirt Town, with an in-game sensitivity panel
 and rebindable keyboard, extra mouse-button and joystick-button/hat controls.
@@ -72,7 +76,7 @@ Keep the EXE, DLL and root INI together; no DLL needs to be copied into the game
 installation. The prebuilt files do not require a compiler.
 
 Install [OpenTrack 2026.1.0](https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0),
-run **InstallOpenTrackProfile.bat**, and choose **DirtTownTobii.ini** in OpenTrack.
+run **setup\\InstallOpenTrackProfile.bat**, and choose **DirtTownTobii.ini** in OpenTrack.
 Keep Tobii Experience running and exit Tobii Game Hub from its tray icon while
 using this native Tobii input. OpenTrack should show **Tobii Eye Tracker** as
 Input, **UDP over network** as Output, and an empty Filter. Click **Start**.
@@ -83,8 +87,8 @@ initialized**, enter a vehicle's first-person cab view, look straight ahead and
 press **F9**. The launcher can then be closed; leave OpenTrack running.
 
 For portable OpenTrack, use **Profile → Open configuration directory** and copy
-`profiles\DirtTownTobii.ini` there. The root INI configures this mod; the INI under
-`profiles` configures OpenTrack. See `docs/TRACKING_SETUP.md`.
+`setup\profiles\DirtTownTobii.ini` there. The root INI configures this mod; the INI
+under `setup/profiles` configures OpenTrack. See `docs/TRACKING_SETUP.md`.
 
 ## Live sensitivity controls
 
@@ -229,6 +233,11 @@ Close Dirt Town and delete the extracted mod folder to remove it. Optionally
 remove only the DirtTownTobii profile from OpenTrack. No game configuration needs
 restoring. There is no VR runtime, mouse emulation or virtual-controller output.
 
-Full source, tests and build scripts are included. Rebuilding on Windows needs
+Full source, tests and build scripts are in this repository. Rebuilding on Windows needs
 x64 MinGW-w64 or LLVM-MinGW in PATH; use **Build.bat -Tests**. See
 `docs/TECHNICAL_NOTES.md` and `docs/VALIDATION.md` for implementation and test details.
+
+After rebuilding, run `python scripts/package_release.py --binaries bin` to
+refresh the top-level EXE/DLL and the app-only ZIP. The package script includes
+only the launcher, DLL, default settings, short guide, setup files and licenses;
+it cannot nest the repository or an existing ZIP inside the download.
