@@ -12,6 +12,7 @@
 #include "native_menu.hpp"
 #include "tracking_clock.hpp"
 #include "tracking_camera.hpp"
+#include "tracking_input.hpp"
 
 #include <algorithm>
 #include <array>
@@ -89,7 +90,7 @@ bool save_settings(const AppSettings& settings, DWORD& error, bool backup_defaul
 
 struct Runtime {
     AppSettings settings;
-    UdpTracker tracker;
+    TrackingReceiver tracker;
     TrackingClock clock;
     std::mutex mutex;
     AsyncInputManager input;
@@ -99,6 +100,7 @@ struct Runtime {
     bool ui_driver_active = false;
     bool hold_active = false;
     bool receiving_last = false;
+    TrackingSource source_last = TrackingSource::None;
     bool applied_reported = false;
     bool roll_applied_reported = false;
     bool foreground_last = true;
@@ -177,10 +179,16 @@ void update_tracking(Runtime& runtime, double now, double /*callback_dt*/, bool 
     runtime.foreground_last = foreground;
     runtime.tracker.set_enabled((runtime.settings.enabled || runtime.hold_active) && foreground);
     runtime.output = runtime.tracker.tick(step.now_seconds, step.dt_seconds);
-    if (runtime.output.receiving != runtime.receiving_last && now - runtime.previous_status_time >= 1.0) {
-        log_message(runtime.output.receiving ? "Receiving valid tracking packets on localhost." :
-            "Tracking data stopped; easing back to the game camera.");
+    const auto source = runtime.tracker.active_source();
+    if ((runtime.output.receiving != runtime.receiving_last || source != runtime.source_last) &&
+        now - runtime.previous_status_time >= 1.0) {
+        if (runtime.output.receiving)
+            log_message(source == TrackingSource::FreeTrack ?
+                "Receiving tracking poses from FreeTrack shared memory." :
+                "Receiving tracking poses over localhost UDP.");
+        else log_message("Tracking data stopped; easing back to the game camera.");
         runtime.receiving_last = runtime.output.receiving;
+        runtime.source_last = source;
         runtime.previous_status_time = now;
     }
     if (!runtime.applied_reported && camera_frames_applied() > 0) {
@@ -296,8 +304,16 @@ void menu_draw(void* context, NativeMenuUi& ui) {
     auto& tracking = settings.tracking;
     bool modified = false;
     ui.text("Head tracking controls", MenuTextTone::Muted);
-    ui.text(runtime.output.receiving ? "Tracking data received" : "Waiting for OpenTrack tracking data",
-            runtime.output.receiving ? MenuTextTone::Good : MenuTextTone::Warning);
+    const auto source = runtime.tracker.active_source();
+    ui.text(runtime.output.receiving ?
+        (source == TrackingSource::FreeTrack ? "Tracking source: FreeTrack" : "Tracking source: UDP") :
+        "Waiting for OpenTrack: UDP or FreeTrack", runtime.output.receiving ? MenuTextTone::Good : MenuTextTone::Warning);
+    if (!runtime.output.receiving) {
+        if (!runtime.tracker.udp_running() && !runtime.tracker.udp_error().empty())
+            ui.text(runtime.tracker.udp_error().c_str(), MenuTextTone::Warning);
+        if (!runtime.tracker.freetrack_error().empty())
+            ui.text(runtime.tracker.freetrack_error().c_str(), MenuTextTone::Warning);
+    }
     char pose[160];
     std::snprintf(pose, sizeof(pose), "Camera offset   yaw %.1f deg   pitch %.1f deg   roll %.1f deg",
                   runtime.output.offset.yaw_deg, runtime.output.offset.pitch_deg, runtime.output.offset.roll_deg);
@@ -403,8 +419,8 @@ void menu_draw(void* context, NativeMenuUi& ui) {
     ui.text(runtime.save_message.c_str(), runtime.save_failed ? MenuTextTone::Warning : MenuTextTone::Muted);
     if (runtime.save_failed && ui.button("retry_save", "Retry save") && runtime.save_event) SetEvent(runtime.save_event);
     ui.separator();
-    ui.text("Head input only: eye/head mix and gaze-based Camera Boost need gaze data.", MenuTextTone::Muted);
-    ui.text("Star Citizen control names; this mod uses the displayed physical units.", MenuTextTone::Muted);
+    ui.text("Game Hub may already apply sensitivity or eye/head mixing to its output.", MenuTextTone::Muted);
+    ui.text("These controls adjust the received pose; separate gaze data is unavailable.", MenuTextTone::Muted);
 }
 
 void signal_result(bool success) {
@@ -419,7 +435,7 @@ DWORD WINAPI initialize(void*) {
         g_directory = module_directory();
         if (g_directory.empty()) { signal_result(false); return 1; }
         initialize_async_log(g_directory);
-        log_message("DirtTownTobii 0.2.3 starting. Desktop head roll and adjustable roll controls.");
+        log_message("DirtTownTobii 1.1.0 starting. Automatic UDP and FreeTrack tracking input.");
         auto runtime = std::make_unique<Runtime>();
         bool defaults_updated = false;
         runtime->settings = load_settings(defaults_updated);
@@ -429,7 +445,10 @@ DWORD WINAPI initialize(void*) {
             log_message(runtime->tracker.last_error().c_str()); signal_result(false); return 1;
         }
         runtime->save_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-        log_message(("Listening exclusively on 127.0.0.1:" + std::to_string(runtime->settings.port) + ".").c_str());
+        if (runtime->tracker.udp_running())
+            log_message(("Listening exclusively on 127.0.0.1:" + std::to_string(runtime->settings.port) + ".").c_str());
+        else log_message(runtime->tracker.udp_error().c_str());
+        log_message("FreeTrack input enabled. The first live source is selected automatically.");
         if (!install_camera_hook(provide_camera, runtime.get(), log_message)) {
             if (runtime->save_event) CloseHandle(runtime->save_event);
             log_message("Camera hook was not enabled. See the preceding error."); signal_result(false); return 1;

@@ -7,7 +7,7 @@
 
 namespace dirt_town_tobii {
 
-// OpenTrack UDP wire order: x/y/z in centimetres; yaw/pitch/roll in degrees.
+// Canonical OpenTrack pose: x/y/z in centimetres; yaw/pitch/roll in degrees.
 // No Tobii SDK, vJoy, mouse, keyboard or controller output is involved here.
 struct Pose {
     double x_cm = 0.0;
@@ -22,6 +22,7 @@ struct Pose {
 // leaves result unchanged. Source values are bounded independently of the
 // more restrictive configurable camera limits below.
 bool decode_packet(const void* bytes, std::size_t size, Pose& result) noexcept;
+bool is_valid_pose(const Pose& pose) noexcept;
 
 struct TrackingSettings {
     // Negative gains invert that axis. Cockpit position offsets default to on.
@@ -66,7 +67,10 @@ public:
     const TrackingSettings& settings() const noexcept { return settings_; }
     bool accept(const Pose& pose, double now_seconds) noexcept;
     void reject() noexcept { ++rejected_; }
-    void recenter() noexcept { recenter_pending_ = true; }
+    void recenter() noexcept { recenter_pending_ = true; preserve_offset_on_center_ = false; }
+    // A newly selected transport has its own neutral reference. Preserve the
+    // visible offset while the existing smoothing eases into that reference.
+    void change_source() noexcept;
     void set_enabled(bool enabled) noexcept { enabled_ = enabled; }
     void reset() noexcept;
     TrackingOutput step(double now_seconds, double dt_seconds) noexcept;
@@ -85,10 +89,17 @@ private:
     bool have_center_ = false;
     bool have_retained_rotation_ = false;
     bool recenter_pending_ = false;
+    bool preserve_offset_on_center_ = false;
     bool enabled_ = true;
     std::uint64_t accepted_ = 0;
     std::uint64_t rejected_ = 0;
     void update_auto_center(bool live, double dt_seconds) noexcept;
+};
+
+struct PoseBatch {
+    Pose latest{};
+    unsigned accepted = 0;
+    unsigned rejected = 0;
 };
 
 // Serialized receiver. Complete start before publishing to the frame thread;
@@ -110,6 +121,9 @@ public:
     void set_settings(const TrackingSettings& settings) noexcept { filter_.set_settings(settings); }
     void recenter() noexcept { filter_.recenter(); }
     void set_enabled(bool enabled) noexcept { filter_.set_enabled(enabled); }
+    // Unfiltered transport polling for the automatic input selector. A drain
+    // keeps only the newest valid pose and has the same bounded work as tick.
+    PoseBatch poll() noexcept;
     TrackingOutput tick(double now_seconds, double dt_seconds) noexcept;
 
 private:
