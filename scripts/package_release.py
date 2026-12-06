@@ -29,9 +29,12 @@ def main():
             raise ValueError(f'{source} is not a Windows x64 PE32+ binary')
         payload[name] = data
 
-    for name in ('DirtTownTobii.ini', 'START-HERE.txt',
+    for name in ('DirtTownTobii.ini', 'START-HERE.txt', 'README.md', 'RELEASE-NOTES.md',
                  'setup/InstallOpenTrackProfile.bat', 'setup/InstallOpenTrackProfile.ps1',
-                 'setup/profiles/DirtTownTobii.ini'):
+                 'setup/InstallGameHubProfile.bat',
+                 'setup/profiles/DirtTownTobii.ini', 'setup/profiles/DirtTownTobii-GameHub.ini',
+                 'docs/TRACKING_SETUP.md', 'docs/VALIDATION.md', 'docs/TECHNICAL_NOTES.md',
+                 'docs/CAMERA_IMPLEMENTATION.md', 'docs/BUILD_RECEIPT.json'):
         payload[name] = (root / name).read_bytes()
     for file in sorted((root / 'licenses').glob('*.txt')):
         payload['licenses/' + file.name] = file.read_bytes()
@@ -60,7 +63,7 @@ def main():
     output.with_suffix('.zip.sha256').write_text(
         digest(output.read_bytes()) + '  DirtTownTobii.zip\n', encoding='utf-8')
     print(f'Packaged {len(payload)} files: {output}')
-    print('Extract once and launch DirtTownTobii.exe from the top level.')
+    print('Extract into a separate folder, configure the Steam Launch Option in START-HERE.txt, then use Steam Play.')
 
 
 if __name__ == '__main__':

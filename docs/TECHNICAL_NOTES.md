@@ -1,5 +1,42 @@
 # Implementation and compatibility
 
+## Steam launch integration in 1.1.0
+
+The supported startup workflow is Steam's normal Play button or desktop game
+icon, with the quoted path to this launcher followed by `%command%` in the
+game's Launch Options. See the README for installation steps.
+
+`launcher_options.hpp` recognizes the positional `dirttown.exe` as the boundary
+between launcher switches and game arguments. It forwards all subsequent
+argument values with Windows CRT quoting, including empty values, quotes and
+trailing backslashes. This preserves parsed values, not raw command formatting.
+The executable still passes the original filename and SHA-256 validation.
+
+The Steam branch calls `CreateProcessW` directly with the explicit game path,
+a writable command line, the inherited environment and the captured Steam
+working directory. It never changes the directory to the mod folder or calls
+the Steam game URI. The EXE, DLL, mod INI and logs resolve beside the mod files.
+This preserves the game's normal launch context while keeping each separately
+extracted mod copy's configuration independent.
+
+A bounded loader-readiness check handles startup before Windows' loader modules
+are visible. A per-game named mutex serializes the already-loaded check and
+DLL injection, including nested launchers from the legacy standalone path.
+The mutex is released before waiting for the game's lifetime. A DLL that was
+already present is not treated as fresh proof that its camera hook initialized;
+the launcher directs the user to the DLL log for its status.
+
+Steam mode minimizes a newly created launcher console after startup and retains
+the game process handle until exit. It does not pause for Enter after the game
+ends. `CREATE_NO_WINDOW` prevents a console-subsystem game from sharing the
+launcher's console; Windows ignores this flag for GUI-subsystem games.
+Startup diagnostics append to `DirtTownTobii-launcher.log` beside the launcher.
+
+The legacy standalone and attach command-line paths remain for compatibility,
+but they are not the normal installation/startup instructions. Clear the Steam
+Launch Option before returning to an older standalone launcher or deleting the
+referenced mod folder; otherwise Steam will still invoke that configured copy.
+
 ## Native desktop camera
 
 The camera integration uses four hooks: the native world-rendering function,
@@ -53,12 +90,38 @@ permissions, change autostart, or modify system controller configuration.
 
 ## Tracking input
 
-The supplied OpenTrack profile uses its native Tobii input, which subscribes to
-Tobii's head-pose stream. Output is the documented 48-byte OpenTrack UDP format:
+Version 1.1.0 accepts two OpenTrack outputs automatically. The original supplied
+profile uses native Tobii input, which subscribes to Tobii's head-pose stream,
+and the documented 48-byte OpenTrack UDP output format:
 six little-endian IEEE-754 doubles, x/y/z centimetres then yaw/pitch/roll degrees.
 The receiver exclusively binds loopback `127.0.0.1:4243`. It is nonblocking and
 caps the number of datagrams handled per render. Invalid lengths, nonfinite
 numbers and unreasonable values are rejected. No telemetry is transmitted.
+
+The second profile uses Game Hub's UDP input and **freetrack 2.0 Enhanced**
+output. The new reader opens `FT_SharedMem` read-only and consumes its 108-byte
+FreeTrack heap. Processed pose starts at byte 12: yaw/pitch/roll are floats in
+radians and XYZ are floats in millimetres. Inverting OpenTrack's writer means
+negating yaw/pitch and converting to degrees, retaining roll's sign, and dividing
+translation by ten. Raw fields are not used; the processed pose matches what
+OpenTrack would send through UDP. No GameID handshake, registry edits, client
+DLL or NPClient loading is required.
+
+The `FT_Mutext` mutex is attempted with zero wait. Duplicate bounded snapshots
+and DataID checks reject observed concurrent changes. OpenTrack itself writes
+individual fields without this mutex, so its protocol does not provide a
+transactionally atomic six-axis frame. The first observed frame establishes
+only a counter baseline; zero, reset and wrap are supported. An unchanged heap
+is not counted as fresh data and is eventually released so an exited producer's
+mapping can disappear. A missing sender is retried without creating a mapping,
+which also avoids an elevated game pre-creating an inaccessible object.
+
+The automatic selector feeds one PoseFilter. It keeps the selected source while
+it remains live; UDP wins an initial simultaneous tie. Once that source goes
+stale, the other live source can take over with a new neutral and a smooth
+transition. Sources are never added. A failed UDP bind leaves the independent
+FreeTrack input available, and UDP is retried at a bounded cadence. Both paths
+share all sensitivity, roll, leaning, recenter and toggle controls.
 
 Every gameplay render advances tracking. Native UI passes also update tracking
 for menu status, using one shared clock that accounts each elapsed interval
@@ -66,10 +129,11 @@ once. Missing UI passes no longer hold a camera pose for 250 ms. A gap longer
 than 100 ms starts with a 1/60-second smoothing step, while packet age continues
 to use real time. There is no accumulated catch-up interval. The first sample
 establishes neutral; F9 requests a new neutral. Gain, dead zone, rotation limits
-and optional translation are configurable. Missing UDP packets or disabling
+and optional translation are configurable. Missing output updates or disabling
 tracking cause the offset to decay toward the game camera. A sender that keeps
 transmitting its last pose while the physical tracker loses the user's face
-cannot be identified as stale by this packet format alone.
+cannot be identified as stale by either output format alone. A FreeTrack DataID
+heartbeat confirms OpenTrack publication, not physical face visibility.
 
 The earlier application settings forced `gains[5]` to zero, and `CameraOffset`
 omitted roll even though the UDP decoder and pose filter already handled it.

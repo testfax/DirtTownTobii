@@ -1,8 +1,151 @@
 # Build and validation record
 
-Package: **DirtTownTobii 0.2.3**. Prepared **2026-12-05**.
+## Current release: 1.1.0 — 2026-12-06
 
-## Roll defect and repair
+### User-confirmed Steam startup
+
+The testing user confirmed that the complete separate SteamTest package works
+from the normal Steam launch workflow on 2026-12-06. That package combined the
+0.2.5 launcher and unchanged 0.2.4 dual-input DLL. Version 1.1.0 retains that
+launcher/tracking behavior and updates current version labels and documentation.
+
+The checked source comparison found only the launcher's display banner changed
+from the accepted SteamTest launcher. Its argument helper is identical. The DLL
+source matches the tested dual-input source except startup/serialized-INI version
+labels. The defaults revision and legacy migration logic remain unchanged.
+
+The user's confirmation establishes reported successful Steam startup on that
+system. It does not establish every tracker, vehicle, Steam Overlay or Cloud
+combination. This build environment did not run the Windows-only API tests or
+the physical game/tracker session.
+
+### Release verification
+
+Current build results and exact source/binary hashes are recorded in
+`BUILD_RECEIPT.json`. The ZIP's checksum is in its accompanying `.sha256` file.
+The release build includes ten test suites, including the
+new launcher parser/quoting suite and the existing receiver/camera tests. Native
+suites execute on Linux; Windows-specific cases are cross-compiled only.
+
+The 1.1.0 Windows x64 EXE/DLL and all ten Windows test executables built
+successfully. All ten native suites executed and passed: tracking (368 checks),
+UDP-to-camera integration (294), combined input (68), FreeTrack (118), settings
+(235), hotkeys (53), tracking clock (38), asynchronous input (25), camera/resolver
+(including 10,000-frame no-drift coverage), and launcher options/quoting (82).
+
+The launcher tests cover standalone compatibility, the positional Steam game
+command, opaque forwarded flags, paths with spaces/Unicode, empty arguments,
+embedded quotes, trailing backslashes, invalid option combinations and Windows'
+command-line length limit. Windows builds also include CommandLineToArgvW
+round-trip cases.
+
+The package is checked for ZIP integrity, root-level EXE/DLL/INI and per-file
+SHA-256 hashes. Current startup instructions consistently use Steam Launch
+Options; old replacement/CMD/manual-launch instructions are not the current
+installation workflow.
+
+## Historical 0.2.4 validation
+
+The following results describe the previously local 0.2.4 build prepared on
+2026-12-05. Use the current README/START-HERE Steam instructions for installation.
+
+## Change in 0.2.4
+
+The prior mod consumed only OpenTrack's loopback UDP output. A user selecting
+**UDP over network** Input and **freetrack 2.0 Enhanced** Output supplied no UDP
+packets to the mod, so that configuration could not control its camera even
+when tracking worked inside OpenTrack.
+
+This update adds a FreeTrack shared-memory reader and automatic input selection.
+It normalizes FreeTrack units to the same pose convention used by UDP, then feeds
+the existing filter, controls and six-axis camera adapter. Both sources are
+monitored; one active source is retained until it stops updating. Sources are
+never added together. A source change recalibrates neutral.
+
+The default tracking values and `defaults_revision=1` are retained. The original
+native-Tobii/UDP OpenTrack profile is unchanged. A separate Game Hub profile uses
+UDP input and FreeTrack output, with a separate installer. The app ZIP stays
+flat, with the launcher/DLL at its top level and optional setup in `setup`.
+
+## 0.2.4 verification
+
+All nine native test suites were compiled and executed successfully on Linux:
+
+| Suite | Result | Scope |
+|---|---|---|
+| FreeTrack | 118 checks passed | Exact byte layout, processed-pose selection, signs/units, nonfinite/range rejection, float boundary rounding, stale counter, zero/reset/wrap and restart baseline |
+| Combined input | 68 checks passed | FreeTrack/UDP pose and camera-adapter equivalence, first-source choice, sticky selection, fallback, smooth neutral change, queued recenter, roll, malformed inactive feed and actual localhost UDP through the new combined receiver |
+| Existing tracking | 368 checks passed | UDP decoding, filtering, gains, neutral calibration, jitter/dead zones, timeout and real socket input |
+| Existing UDP-to-camera integration | 294 checks passed | Production six-axis adapter, roll projection/uniforms, units/gains, optics, no drift and packet-loss return |
+| Settings | 235 checks passed | Existing INI parsing, migration, defaults, bindings, roll settings and saved-value retention |
+| Hotkeys | 53 checks passed | Binding parsing and edge behavior |
+| Tracking clock | 38 checks passed | Shared UI/render time, smoothing and stall recovery |
+| Asynchronous controller input | 25 checks passed | Blocked driver isolation, responsive keyboard/UI, stale input and recovery |
+| Camera/resolver | Passed | Camera/roll matrices, inverse/view consistency, optics, mirror routing, culling, 10,000-frame no-drift and pinned executable checks |
+
+The FreeTrack and combined-input suites also passed AddressSanitizer and
+UndefinedBehaviorSanitizer. LeakSanitizer was disabled because this hosted
+environment's ptrace setup prevents it from running.
+
+The Windows x64 launcher and DLL, plus all nine Windows test executables,
+cross-compiled successfully with LLVM-MinGW. The final FreeTrack Windows test
+also compiled with warnings treated as errors. Its Windows-only cases exercise
+real named mappings/mutexes, startup in either order, producer exit/restart,
+nonblocking mutex contention, recovery after a long rendering pause, and
+FreeTrack through the combined receiver while the UDP port is occupied.
+Those Windows-only cases were **compiled, not executed**: this environment has
+no Windows runtime or Wine. The mock publisher refuses to overwrite an existing
+FreeTrack mapping or mutex, so running these tests cannot replace a live
+OpenTrack stream.
+
+Binary import inspection found Windows system libraries only; no extra compiler
+runtime or FreeTrack client DLL is required. The app package is checked for
+archive integrity, top-level launcher layout and exact per-file SHA-256 hashes.
+
+Independent review verified the released OpenTrack ABI and conversion rules,
+read-only mapping access, bounded polling, source arbitration, recenter behavior
+and UDP regression scope. Review found and corrected a needless reconnect delay
+after a long renderer pause and float rounding at the +/-360-degree boundary.
+Historical 0.2.3 results below are retained as prior evidence.
+
+## Live validation boundary for 0.2.4
+
+No physical Tracker 6 / Game Hub / Dirt Town session has been run in this
+build environment. Source inspection and automated tests can establish ABI,
+conversion, freshness and arbitration behavior; they cannot establish the
+complete hardware/software chain or an on-screen result in the user's game.
+
+OpenTrack's frame counter shows that its output is publishing. OpenTrack may
+keep publishing a held pose after losing an upstream tracker. The mod does not
+infer face presence or identify that hidden upstream loss from FreeTrack.
+
+The historical receiver test checklist remains useful after installing with
+the current Steam instructions:
+
+1. Start the separately installed release through Steam, with OpenTrack running.
+2. With the existing native-Tobii/UDP setup, verify tracking and the source
+   status, yaw/pitch/roll, lean, recenter and toggle behavior remain working.
+3. With the Game Hub setup, verify OpenTrack's raw and game values change, use
+   **freetrack 2.0 Enhanced** Output, and confirm the mod reports **FreeTrack**.
+4. Verify yaw/pitch/roll and leaning directions. Compare a matching pose across
+   transports, using 1:1 gains for a protocol comparison. Do not mistake Game
+   Hub's own gains/filtering for a receiver unit-conversion error.
+5. Stop the active OpenTrack output and check the normal return to neutral.
+   Restart it and verify recovery. If switching to a different live transport,
+   verify neutral is recalibrated without combining both sources.
+6. Check all recenter/toggle bindings and saved settings. Restart the game to
+   verify persistence and the selected source status.
+
+The reader itself does not modify OpenTrack's registration or controller setup.
+OpenTrack's own FreeTrack output may update its standard client registration.
+A matching Windows session and sufficient shared-memory access are required.
+
+## Historical 0.2.3 validation
+
+The following record describes the earlier roll update and its tested binaries.
+The camera/roll implementation remains the basis of the 0.2.4 camera path.
+
+### Roll defect and repair
 
 The previous application settings explicitly set roll gain to zero, and the
 renderer provider omitted the sixth rotation channel. The OpenTrack profile,
@@ -18,7 +161,7 @@ The new settings default to **1.00x** roll and **30 degrees** of maximum tilt.
 A revision-1 INI is not migrated again: existing bindings, sensitivities, inversion,
 filter values and other settings survive. The earlier requested defaults remain.
 
-## Checks completed for 0.2.3
+### Checks completed for 0.2.3
 
 | Suite | Result | What it establishes |
 |---|---|---|
@@ -43,7 +186,7 @@ order, renderer dimensions, View buffer offsets, pinned code fingerprints,
 thread-local render scope, mirror routing and per-target hook cleanup. The
 native projection camera retains 32-byte alignment.
 
-## Windows build
+### Windows build
 
 The launcher EXE, camera DLL and all seven Windows test executables successfully
 cross-compiled with LLVM-MinGW using `build_cross.py --tests`. The Windows test
@@ -67,7 +210,7 @@ and the View builder, including the renderer's branch to it. The optional native
 menu performs its own verification. Missing optional UI support leaves the
 camera and keyboard path available, with the reason recorded in the log.
 
-## Live validation boundary
+### Live validation boundary
 
 No Windows game process or Tobii hardware is available in the build environment.
 The checks above do not establish that the native hooks produce the expected
@@ -80,11 +223,11 @@ controller-worker and asynchronous logging changes. Those reports do not
 constitute live validation of this new roll path or proof that every earlier
 freeze cause has been resolved.
 
-For the first live 0.2.3 check:
+The historical roll-validation scenarios remain useful with the current release:
 
-1. Close Dirt Town; replace only the launcher and DLL, retaining the current INI
-   and already working OpenTrack profile.
-2. Start the game through the launcher, enter a vehicle's cab, hold the head
+1. Install into a separate folder using the current Steam instructions and
+   keep the already working OpenTrack profile.
+2. Start the game through Steam, enter a vehicle's cab, hold the head
    upright facing forward, and recenter once.
 3. Tilt toward each shoulder. Check that roll follows, does not change zoom, and
    remains stable when looking sideways or up/down. Recenter should make the

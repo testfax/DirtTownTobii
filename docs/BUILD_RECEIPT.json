@@ -1,0 +1,226 @@
+{
+  "version": "1.1.0",
+  "native_compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "native_flags": [
+    "-std=c++20",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-pedantic",
+    "-pthread",
+    "-Isrc"
+  ],
+  "native_suites_passed": 10,
+  "native_results": {
+    "tracking": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "PASS: 368 checks (wire protocol, filtering, recovery, actual UDP)"
+    },
+    "integration": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "PASS: 294 integration checks (real UDP -> filter -> six-axis camera -> roll projection/uniforms, units/gains, optics preserved, no drift, packet loss, exclusive bind)"
+    },
+    "tracking_input": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "PASS: 68 combined-input checks (FreeTrack/UDP equivalence, axes, camera, source selection, loss, recenter, roll and actual UDP receiver)"
+    },
+    "freetrack": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "FreeTrack tests passed: 118 checks"
+    },
+    "settings": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "PASS: 235 settings checks (legacy migration, round trip, bounds, invalid data, duplicate bindings, preset scope)"
+    },
+    "hotkeys": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "Passed 53 binding checks."
+    },
+    "tracking_clock": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "PASS: 38 tracking-clock checks (shared time, interleaved callbacks, EMA and stall recovery)"
+    },
+    "async_input": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "PASS: 25 async input checks (blocked driver, responsive UI/keyboard, stale input, recovery and lifetime)"
+    },
+    "camera": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "PASS: camera composition, desktop roll/inverse/view matrices, aspect/depth preservation, primary/mirror routing, culling, 10,000-frame no-drift tests, PE/call graph validation and invalid inputs"
+    },
+    "launcher_options": {
+      "compile_exit_code": 0,
+      "run_exit_code": 0,
+      "output": "Launcher options: 82 checks passed."
+    }
+  },
+  "windows_build_exit_code": 0,
+  "windows_tests_compiled": [
+    "async-input-tests.exe",
+    "camera-tests.exe",
+    "freetrack-tests.exe",
+    "hotkeys-tests.exe",
+    "integration-tests.exe",
+    "launcher-options-tests.exe",
+    "settings-tests.exe",
+    "tracking-clock-tests.exe",
+    "tracking-input-tests.exe",
+    "tracking-tests.exe"
+  ],
+  "windows_tests_executed": false,
+  "binaries": {
+    "DirtTownTobii.exe": {
+      "bytes": 1607680,
+      "sha256": "6648d56f31615a5b62534f44d1d9c6bbb2365ccd24a8910e9030cbe0bf6739e9",
+      "format": "Windows x64 PE32+",
+      "imports": [
+        "SHELL32.dll",
+        "ADVAPI32.dll",
+        "USER32.dll",
+        "comdlg32.dll",
+        "bcrypt.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-private-l1-1-0.dll",
+        "KERNEL32.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-multibyte-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll"
+      ]
+    },
+    "DirtTownTobii.dll": {
+      "bytes": 1862656,
+      "sha256": "45cf7e8a4bc40027350b5e9399c0d1907d46025da0a21d44397b2504aa382427",
+      "format": "Windows x64 PE32+",
+      "imports": [
+        "WS2_32.dll",
+        "bcrypt.dll",
+        "USER32.dll",
+        "DINPUT8.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-private-l1-1-0.dll",
+        "KERNEL32.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-multibyte-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll"
+      ]
+    }
+  },
+  "source_verification": {
+    "launcher_matches_accepted_steam_test_except_banner": true,
+    "launcher_helpers_and_tests_unchanged": {
+      "src/launcher_options.hpp": true,
+      "tests/launcher_options_tests.cpp": true
+    },
+    "dll_source_and_third_party_files_checked": 37,
+    "dll_source_differences_limited_to_version_labels": true,
+    "changed_dll_labels": [
+      "src/main.cpp",
+      "src/app_settings.cpp"
+    ],
+    "defaults_revision_retained": true,
+    "legacy_backup_name_retained": true,
+    "unexpected_differences": [],
+    "source_hashes": {
+      "src/app_settings.cpp": "124797553202751fae7a1a7a5bf06003601cd817eec384577328e5a79985ec26",
+      "src/app_settings.hpp": "c805593085cb92d4e0af295fcc312a38e8e39a5268dfd7b02ada7ec999b7965b",
+      "src/async_input.cpp": "b5231f8aa33cc81f68960eafe702bb9522e68a487828a4cd12dd3833a76c0e3f",
+      "src/async_input.hpp": "607956c14810e7f244dd74718e04e3d142cb61d501ef6ba949c918ffe9a1dea3",
+      "src/async_log.cpp": "5f0dd480e11df2a67d9927b516a71c844aeb4d056e35c8f7f4b8b02ca4f48cae",
+      "src/async_log.hpp": "c86d6c4ab83a3b7bff5b59d29830a06b1323c4e68753a7bccaa35a99aea10718",
+      "src/camera_hook.cpp": "c0593487f2dddb2d8cf133418bc373bf134bff51ae5c1946f2d4d10e83fc40e9",
+      "src/camera_hook.hpp": "060febd5e424d7d201c8e5d2d42d70741a685defad5c0388affcf36cc013e576",
+      "src/camera_math.hpp": "4c765893f9c2f388874c048c2953f061e5390726f788cac42a89273e02e8d417",
+      "src/camera_profile.cpp": "80e2b2151dddfd0b73060fa3721dc810024725c8f4af4146bdcbb8e466c1d9c5",
+      "src/camera_profile.hpp": "c6ab0020d525533c7676555abad958c2b6f13a3ab21671b99ee10ca5059b78b6",
+      "src/freetrack_input.cpp": "aba08bc761a333d18172935db0be56384504d316da1de922d8f750d975208603",
+      "src/freetrack_input.hpp": "65c887351d0636b5a22b0bb38e6fc50c550016ea21ef57e49e60c05c5b4223f4",
+      "src/hotkeys.cpp": "167489941a6d259b743da0fe161d68faad2773954ec8c17f10fbd2891b5613fd",
+      "src/hotkeys.hpp": "4049238d85be41e274bc52f773cd7eed20fe25f6251731ffc87210f6f4184bc2",
+      "src/launcher.cpp": "b62aff0f983092f951b9024882a98e32356e628b308b1840a50a8f1dbe6e06c0",
+      "src/launcher_options.hpp": "cffa14338cc4702fc4783a8cd2cfff938907f602f54bbf90f5adae5eb34b0fd9",
+      "src/main.cpp": "544c2e97c5d5808bc99b8ae214454ee72671eadcab3e2b2060a84dcc50ecf559",
+      "src/native_menu.cpp": "bc262cb2a719ad2d1f336e65c079af17547ff6c49cf3e0243157753705b68260",
+      "src/native_menu.hpp": "0e40144f1db8e6454a92a2a5b5df275607610411c0f54d1cc20be3f3e9813483",
+      "src/roll_math.hpp": "c56eddd226a932e2fa240621931e6e27de6a3e221ccd0f78fd5da3ebd1d20ed8",
+      "src/tracking.cpp": "791b5bd552d842b158b46ceae38f62e3caa36deaa618158866b0dc629e209056",
+      "src/tracking.hpp": "fd49275577b48ff12869e951139336b92be9e5e15d729c56f7f78e8f11132d1f",
+      "src/tracking_camera.hpp": "cee2ea2fb323acb0c7ab24d551ab620c8ebf7c2b07219ce6bb743720c3578468",
+      "src/tracking_clock.hpp": "57d35e4c5a1e8ce28f03b54917763a40e3576d8f68446e1142a44a916486f985",
+      "src/tracking_input.cpp": "d312485418f942bf22535d8ec4b50d09432bd08feb2cf1b94cac72a4e0c4dcdd",
+      "src/tracking_input.hpp": "885af4a1e26309cbe4dfeeb06d039a1dae0bc3437e7cd4f76ec901f0cd7f9853"
+    }
+  },
+  "base_repository": "https://github.com/testfax/DirtTownTobii",
+  "base_commit": "c392f10106eb9baa16133963643b3f4b786631cd",
+  "tag": "v1.1.0",
+  "prepared_date": "2026-12-06",
+  "user_reported_steam_startup": {
+    "confirmed": true,
+    "date": "2026-12-06",
+    "scope": "The separate SteamTest package was reported working by the user. Release code differs only in current version labels; broader hardware/game coverage is not inferred."
+  },
+  "source_hashes": {
+    "src/app_settings.cpp": "124797553202751fae7a1a7a5bf06003601cd817eec384577328e5a79985ec26",
+    "src/app_settings.hpp": "c805593085cb92d4e0af295fcc312a38e8e39a5268dfd7b02ada7ec999b7965b",
+    "src/async_input.cpp": "b5231f8aa33cc81f68960eafe702bb9522e68a487828a4cd12dd3833a76c0e3f",
+    "src/async_input.hpp": "607956c14810e7f244dd74718e04e3d142cb61d501ef6ba949c918ffe9a1dea3",
+    "src/async_log.cpp": "5f0dd480e11df2a67d9927b516a71c844aeb4d056e35c8f7f4b8b02ca4f48cae",
+    "src/async_log.hpp": "c86d6c4ab83a3b7bff5b59d29830a06b1323c4e68753a7bccaa35a99aea10718",
+    "src/camera_hook.cpp": "c0593487f2dddb2d8cf133418bc373bf134bff51ae5c1946f2d4d10e83fc40e9",
+    "src/camera_hook.hpp": "060febd5e424d7d201c8e5d2d42d70741a685defad5c0388affcf36cc013e576",
+    "src/camera_math.hpp": "4c765893f9c2f388874c048c2953f061e5390726f788cac42a89273e02e8d417",
+    "src/camera_profile.cpp": "80e2b2151dddfd0b73060fa3721dc810024725c8f4af4146bdcbb8e466c1d9c5",
+    "src/camera_profile.hpp": "c6ab0020d525533c7676555abad958c2b6f13a3ab21671b99ee10ca5059b78b6",
+    "src/freetrack_input.cpp": "aba08bc761a333d18172935db0be56384504d316da1de922d8f750d975208603",
+    "src/freetrack_input.hpp": "65c887351d0636b5a22b0bb38e6fc50c550016ea21ef57e49e60c05c5b4223f4",
+    "src/hotkeys.cpp": "167489941a6d259b743da0fe161d68faad2773954ec8c17f10fbd2891b5613fd",
+    "src/hotkeys.hpp": "4049238d85be41e274bc52f773cd7eed20fe25f6251731ffc87210f6f4184bc2",
+    "src/launcher.cpp": "b62aff0f983092f951b9024882a98e32356e628b308b1840a50a8f1dbe6e06c0",
+    "src/launcher_options.hpp": "cffa14338cc4702fc4783a8cd2cfff938907f602f54bbf90f5adae5eb34b0fd9",
+    "src/main.cpp": "544c2e97c5d5808bc99b8ae214454ee72671eadcab3e2b2060a84dcc50ecf559",
+    "src/native_menu.cpp": "bc262cb2a719ad2d1f336e65c079af17547ff6c49cf3e0243157753705b68260",
+    "src/native_menu.hpp": "0e40144f1db8e6454a92a2a5b5df275607610411c0f54d1cc20be3f3e9813483",
+    "src/roll_math.hpp": "c56eddd226a932e2fa240621931e6e27de6a3e221ccd0f78fd5da3ebd1d20ed8",
+    "src/tracking.cpp": "791b5bd552d842b158b46ceae38f62e3caa36deaa618158866b0dc629e209056",
+    "src/tracking.hpp": "fd49275577b48ff12869e951139336b92be9e5e15d729c56f7f78e8f11132d1f",
+    "src/tracking_camera.hpp": "cee2ea2fb323acb0c7ab24d551ab620c8ebf7c2b07219ce6bb743720c3578468",
+    "src/tracking_clock.hpp": "57d35e4c5a1e8ce28f03b54917763a40e3576d8f68446e1142a44a916486f985",
+    "src/tracking_input.cpp": "d312485418f942bf22535d8ec4b50d09432bd08feb2cf1b94cac72a4e0c4dcdd",
+    "src/tracking_input.hpp": "885af4a1e26309cbe4dfeeb06d039a1dae0bc3437e7cd4f76ec901f0cd7f9853",
+    "tests/async_input_tests.cpp": "0adb0cb3b385442a3f45030a8f578f860969bad3c4a96b1619f97781687b63a0",
+    "tests/camera_tests.cpp": "0d7964eb0a58c6b18acc6ff3dedcd814013f94b6608fe5c611b03f90a43ba148",
+    "tests/freetrack_tests.cpp": "ef31c94e9a868815c4bb7498f0784a0fb040853d426dd16be4adbf0228769f77",
+    "tests/hotkeys_tests.cpp": "1444d342d5344b381214c36928a62c9d662b332366f712a5837993ef3335101b",
+    "tests/integration_tests.cpp": "5ebed765fed8740be741ff58493851a5de55fbc2681872119801f499650fcd28",
+    "tests/launcher_options_tests.cpp": "eb9a40e02bd01aebc2c03c1d572691326b74fe3dab9cbb6182f8b0eb91b9b977",
+    "tests/settings_tests.cpp": "46400df454766cd1487290c85d44c254ceede8a9216914ee36eb768dc76161c4",
+    "tests/tracking_clock_tests.cpp": "8bbf1e0f1f6550c9728a1f154ac00368288adada92d89f6b2250b3004452319a",
+    "tests/tracking_input_tests.cpp": "ae95a84582730c06a6f630f8ddd2ad00aa78df635891e135e88747bfcb993e44",
+    "tests/tracking_tests.cpp": "faa1f4c4d687ecd4850879489eb745c48b5cb0dc59c95312f780d1b0fc106228"
+  },
+  "package_checksum_location": "downloads/DirtTownTobii.zip.sha256 (external to the ZIP to avoid a circular checksum)"
+}

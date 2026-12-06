@@ -33,7 +33,7 @@ Pose make_pose(const std::array<double, 6>& v) noexcept {
     return {v[0], v[1], v[2], v[3], v[4], v[5]};
 }
 
-bool valid_pose(const Pose& p) noexcept {
+bool pose_is_valid(const Pose& p) noexcept {
     const auto v = values(p);
     for (std::size_t i = 0; i < v.size(); ++i) {
         if (!std::isfinite(v[i]) || std::abs(v[i]) > (i < 3 ? 1000.0 : 360.0))
@@ -68,6 +68,8 @@ void close_socket(std::uintptr_t s) noexcept {
 
 } // namespace
 
+bool is_valid_pose(const Pose& pose) noexcept { return pose_is_valid(pose); }
+
 bool decode_packet(const void* bytes, std::size_t size, Pose& result) noexcept {
     static_assert(sizeof(double) == 8 && std::numeric_limits<double>::is_iec559,
                   "OpenTrack UDP requires IEEE-754 binary64 doubles");
@@ -82,7 +84,7 @@ bool decode_packet(const void* bytes, std::size_t size, Pose& result) noexcept {
         std::memcpy(&v[i], &bits, sizeof(double));
     }
     const Pose candidate = make_pose(v);
-    if (!valid_pose(candidate))
+    if (!is_valid_pose(candidate))
         return false;
     result = candidate;
     return true;
@@ -120,7 +122,7 @@ void PoseFilter::set_settings(const TrackingSettings& settings) noexcept {
 }
 
 bool PoseFilter::accept(const Pose& pose, double now_seconds) noexcept {
-    if (!valid_pose(pose) || !std::isfinite(now_seconds) || now_seconds < 0) {
+    if (!is_valid_pose(pose) || !std::isfinite(now_seconds) || now_seconds < 0) {
         ++rejected_;
         return false;
     }
@@ -150,9 +152,20 @@ void PoseFilter::reset() noexcept {
     have_sample_ = false;
     have_center_ = false;
     recenter_pending_ = false;
+    preserve_offset_on_center_ = false;
     last_received_seconds_ = 0;
     accepted_ = 0;
     rejected_ = 0;
+}
+
+void PoseFilter::change_source() noexcept {
+    have_sample_ = false;
+    have_center_ = false;
+    recenter_pending_ = true;
+    preserve_offset_on_center_ = true;
+    have_retained_rotation_ = false;
+    have_auto_center_anchor_ = false;
+    auto_center_steady_seconds_ = 0;
 }
 
 void PoseFilter::update_auto_center(bool live, double dt_seconds) noexcept {
@@ -205,7 +218,8 @@ TrackingOutput PoseFilter::step(double now_seconds, double dt_seconds) noexcept 
     const bool live = have_sample_ && std::isfinite(age) && age >= 0 && age <= settings_.timeout_seconds;
     if (live && (!have_center_ || recenter_pending_)) {
         center_ = latest_;
-        filtered_ = {};
+        if (!preserve_offset_on_center_) filtered_ = {};
+        preserve_offset_on_center_ = false;
         retained_rotation_.fill(0);
         have_retained_rotation_ = true;
         have_center_ = true;
@@ -357,7 +371,8 @@ void UdpTracker::stop() noexcept {
 #endif
 }
 
-TrackingOutput UdpTracker::tick(double now_seconds, double dt_seconds) noexcept {
+PoseBatch UdpTracker::poll() noexcept {
+    PoseBatch batch;
     if (running()) {
         // Read one byte beyond the valid packet size to distinguish oversized
         // UDP datagrams. A bounded drain avoids blocking the game on a flood;
@@ -378,7 +393,7 @@ TrackingOutput UdpTracker::tick(double now_seconds, double dt_seconds) noexcept 
             if (bytes < 0) {
                 const int error = socket_error();
 #ifdef _WIN32
-                if (error == WSAEMSGSIZE) { filter_.reject(); continue; }
+                if (error == WSAEMSGSIZE) { ++batch.rejected; continue; }
                 if (error == WSAEINTR) continue;
 #else
                 if (error == EINTR) continue;
@@ -389,12 +404,20 @@ TrackingOutput UdpTracker::tick(double now_seconds, double dt_seconds) noexcept 
             if (sender.sin_family != AF_INET ||
                 sender.sin_addr.s_addr != htonl(INADDR_LOOPBACK) ||
                 !decode_packet(packet, static_cast<std::size_t>(bytes), pose)) {
-                filter_.reject();
+                ++batch.rejected;
                 continue;
             }
-            filter_.accept(pose, now_seconds);
+            batch.latest = pose;
+            ++batch.accepted;
         }
     }
+    return batch;
+}
+
+TrackingOutput UdpTracker::tick(double now_seconds, double dt_seconds) noexcept {
+    const auto batch = poll();
+    for (unsigned i = 0; i < batch.rejected; ++i) filter_.reject();
+    for (unsigned i = 0; i < batch.accepted; ++i) filter_.accept(batch.latest, now_seconds);
     return filter_.step(now_seconds, dt_seconds);
 }
 

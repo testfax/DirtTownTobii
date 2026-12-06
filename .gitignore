@@ -28,3 +28,7 @@ __pycache__/
 
 # Root and setup/profiles/*.ini are tracked example configurations.
 # downloads/DirtTownTobii.zip is the app-only distribution.
+
+# Local validation outputs
+/test-output/
+/launcher-build/

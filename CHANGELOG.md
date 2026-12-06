@@ -1,3 +1,27 @@
+# Changelog
+
+## 1.1.0 — 2026-12-06
+
+- Launch through the existing Steam Play button or desktop game icon using the
+  quoted mod launcher path followed by `%command%`.
+- Accept Steam's supplied game executable and arguments, launch that executable
+  directly, and preserve Steam's inherited working directory and environment.
+- Preserve game argument values using Windows-compatible quoting. Wait for
+  loader readiness and serialize mod injection between updated launchers.
+- Keep the Steam launcher active until the game exits, minimize its console
+  after startup, and add a separate launcher diagnostic log.
+- Publish the previously local dual-input update: accept OpenTrack UDP and
+  FreeTrack output automatically, including the Game Hub -> OpenTrack route.
+- Retain roll, cockpit position tracking, controls, bindings and the existing
+  defaults migration revision.
+- Replace current startup/upgrade instructions with the confirmed Steam flow
+  and installation into a separate folder that preserves an older working copy.
+- Add launcher argument/quoting tests to the Windows build/test scripts.
+
+The user confirmed the separate Steam test package working on 2026-12-06.
+Version 1.1.0 uses the same launcher and tracking behavior, with release version
+labels and documentation updated. See docs/VALIDATION.md for the test scope.
+
 # Changes
 
 ## 0.2.3 — 2026-12-05
@@ -21,8 +45,7 @@
   restores roll defaults; Steady view preserves configured roll sensitivity and
   limit. Existing backup names and the older migration remain unchanged.
 - Keep the requested yaw/pitch, stabilization and position defaults, the Tobii
-  Escape-menu entry, and previous timing/controller-thread changes. Upgrade by
-  replacing the EXE and DLL together while retaining the INI and OpenTrack profile.
+  Escape-menu entry, and previous timing/controller-thread changes.
 
 Live Windows game/Tobii validation of roll remains pending. This change continues
 to calibrate head neutral; it does not add a native vehicle-forward reset.
