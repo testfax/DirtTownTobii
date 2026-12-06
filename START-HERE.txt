@@ -1,41 +1,69 @@
-DIRT TOWN TOBII 0.2.3
+DIRT TOWN TOBII 1.1.0
 
-START THE MOD
+INSTALL IN A SEPARATE FOLDER
 
-1. Extract this ZIP to a writable folder, such as Documents\DirtTownTobii.
-2. Keep Tobii Experience and your DirtTownTobii profile in OpenTrack running.
-3. Run DirtTownTobii.exe from this folder. Keep DirtTownTobii.dll beside it.
-   If Steam runs as administrator, right-click the EXE > Run as administrator.
-4. Wait for "Camera hook initialized", enter a vehicle's first-person cab,
-   hold your head upright, look forward, and press F9 to recenter.
+1. Close Dirt Town and any open mod launcher windows.
+2. Extract the whole ZIP into a NEW folder, for example:
 
-The launcher is directly in this folder. No build or second ZIP is required.
-Windows may show its name as DirtTownTobii with Type: Application.
+   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.0
 
-UPDATING AN EXISTING INSTALLATION
+   Replace YOURNAME with your Windows account folder name. The EXE, DLL and
+   INI should be directly inside that folder. No build or second ZIP is needed.
+   Leave any older working mod folder in place.
+3. Optional: COPY your older DirtTownTobii.ini into this new folder if you
+   want the same custom settings and bindings. Leave the original file in
+   its original folder. Otherwise this copy uses the supplied defaults.
 
-Close Dirt Town. Copy the new DirtTownTobii.exe and DirtTownTobii.dll into
-your existing mod folder, replacing those two files. Keep your existing
-DirtTownTobii.ini to preserve your settings and key bindings.
+SET THE STEAM LAUNCH OPTION
 
-FIRST-TIME OPENTRACK SETUP ONLY
+Open Steam -> Library -> Dirt Town -> Properties -> General -> Launch Options.
+Replace the existing launch-option text with this single line:
 
-Install OpenTrack 2026.1.0:
-https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0
-Run setup\InstallOpenTrackProfile.bat, then choose DirtTownTobii.ini in OpenTrack.
-Input: Tobii Eye Tracker. Output: UDP over network. Filter: empty. Click Start.
-Exit Tobii Game Hub from its tray icon; keep Tobii Experience running.
-Existing working OpenTrack profiles do not need replacing for this update.
+"C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.0\DirtTownTobii.exe" %command%
+
+Replace YOURNAME and the folder path with the actual location of the extracted
+EXE. Keep the quotes and the final %command% exactly as shown.
+
+START THE GAME
+
+1. Start your tracking software and click Start in OpenTrack. Keep your
+   already working profile. Both outputs are supported:
+
+   Native Tobii: Tobii Eye Tracker input -> UDP output to 127.0.0.1:4243.
+   Game Hub: UDP input -> freetrack 2.0 Enhanced output.
+
+2. Use Steam's Play button or your usual Steam Dirt Town desktop icon.
+   The launcher starts the game, loads the mod and minimizes. It closes
+   automatically when the game exits.
+3. Enter a vehicle's first-person cab, hold your head upright facing forward,
+   and press F9 to recenter, or use your saved recenter binding.
+
+These Steam instructions replace the earlier CMD/REM strings and manual
+launcher startup steps. No separate shortcut or game-launch batch is needed.
+For first-time tracking setup, read docs\TRACKING_SETUP.md. An already working
+OpenTrack profile does not need reinstalling.
 
 IN-GAME CONTROLS
 
-Esc > Tobii (beside Settings), or Ctrl+F8: open the controls panel.
-F9: recenter. F10: toggle tracking. Bindings can be changed in the panel.
-Head Sensitivity Roll defaults to 1.00x. Advanced controls include Invert roll
-and Roll limit (30 degrees by default). Changes save automatically to the INI.
+Esc -> Tobii (beside Settings), or Ctrl+F8: open the controls panel.
+F9: recenter. F10: toggle tracking. Change bindings in the panel.
+Yaw, pitch, roll, leaning and stabilization have live controls. Settings save
+to this folder's DirtTownTobii.ini. Wait for the panel's Saved status.
 
-Supported game: Dirt Town full Steam build 27140130, Windows 64-bit.
-If something fails, check DirtTownTobii.log beside the EXE.
+SWITCH BACK TO YOUR WORKING COPY
 
-Full instructions, source code and validation notes:
-https://github.com/testfax/DirtTownTobii
+Close Dirt Town. CLEAR the 1.1.0 command from Steam's Launch Options, then
+start your older working copy as before. Older launchers ask Steam to start
+the game, so leaving the 1.1.0 command configured would start this copy again.
+Your original mod folder needs no file restoration or replacement.
+
+LOGS
+
+DirtTownTobii-launcher.log: game launch and startup errors.
+DirtTownTobii.log: camera hook, controls and tracking status.
+Both stay in this mod folder. Include both when reporting a problem.
+
+Supported game: Dirt Town full Steam build 27140130, Windows x64.
+The separate mod folder still uses the game's normal installation and saves.
+Steam startup was confirmed by the testing user on December 6, 2026.
+See docs\VALIDATION.md for the full validation scope.

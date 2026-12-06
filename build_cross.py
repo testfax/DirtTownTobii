@@ -32,7 +32,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         objects = list(pool.map(compile_c, c_sources))
     common = ['-O2', '-std=c++20', '-static', '-Wall', '-Wextra', '-D_WIN32_WINNT=0x0A00']
-    sources = [str(src / name) for name in ['main.cpp', 'tracking.cpp', 'camera_hook.cpp', 'camera_profile.cpp', 'native_menu.cpp', 'hotkeys.cpp', 'app_settings.cpp', 'async_input.cpp', 'async_log.cpp']]
+    sources = [str(src / name) for name in ['main.cpp', 'tracking.cpp', 'tracking_input.cpp', 'freetrack_input.cpp', 'camera_hook.cpp', 'camera_profile.cpp', 'native_menu.cpp', 'hotkeys.cpp', 'app_settings.cpp', 'async_input.cpp', 'async_log.cpp']]
     dll = output / 'DirtTownTobii.dll'
     exe = output / 'DirtTownTobii.exe'
     subprocess.run([cxx, *common, '-shared', *includes, *sources, *objects, '-lws2_32', '-lbcrypt', '-luser32', '-ldinput8', '-ldxguid', '-o', str(dll)], check=True)
@@ -47,6 +47,9 @@ def main():
         print('\n'.join(names))
         (output / (file.name + '.imports.txt')).write_text(imports)
     if args.tests:
+        subprocess.run([cxx, *common, *includes, str(root / 'tests/launcher_options_tests.cpp'), '-lshell32', '-o', str(output / 'launcher-options-tests.exe')], check=True)
+        subprocess.run([cxx, *common, *includes, str(root / 'tests/freetrack_tests.cpp'), str(src / 'freetrack_input.cpp'), str(src / 'tracking_input.cpp'), str(src / 'tracking.cpp'), '-lws2_32', '-o', str(output / 'freetrack-tests.exe')], check=True)
+        subprocess.run([cxx, *common, *includes, str(root / 'tests/tracking_input_tests.cpp'), str(src / 'tracking_input.cpp'), str(src / 'freetrack_input.cpp'), str(src / 'tracking.cpp'), '-lws2_32', '-o', str(output / 'tracking-input-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/tracking_tests.cpp'), str(src / 'tracking.cpp'), '-lws2_32', '-o', str(output / 'tracking-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/integration_tests.cpp'), str(src / 'tracking.cpp'), '-lws2_32', '-o', str(output / 'integration-tests.exe')], check=True)
         if (root / 'tests/camera_tests.cpp').exists():

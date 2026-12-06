@@ -42,12 +42,23 @@ foreach ($name in @('buffer', 'hook', 'trampoline', 'hde\hde64')) {
     Invoke-Compiler $cc (@('-c', '-O2', '-std=c11', '-D_WIN32_WINNT=0x0A00') + $includes + @($source, '-o', $object))
     $objectFiles += $object
 }
-$dllSources = @('main.cpp', 'tracking.cpp', 'camera_hook.cpp', 'camera_profile.cpp', 'native_menu.cpp', 'hotkeys.cpp', 'app_settings.cpp', 'async_input.cpp', 'async_log.cpp') | ForEach-Object { Join-Path $src $_ }
+$dllSources = @('main.cpp', 'tracking.cpp', 'tracking_input.cpp', 'freetrack_input.cpp', 'camera_hook.cpp', 'camera_profile.cpp', 'native_menu.cpp', 'hotkeys.cpp', 'app_settings.cpp', 'async_input.cpp', 'async_log.cpp') | ForEach-Object { Join-Path $src $_ }
 $common = @('-O2', '-std=c++20', '-static', '-D_WIN32_WINNT=0x0A00', '-Wall', '-Wextra')
 Invoke-Compiler $cxx ($common + @('-shared') + $includes + $dllSources + $objectFiles + @('-lws2_32', '-lbcrypt', '-luser32', '-ldinput8', '-ldxguid', '-o', (Join-Path $OutputDirectory 'DirtTownTobii.dll')))
 Invoke-Compiler $cxx ($common + @('-municode', (Join-Path $src 'launcher.cpp'), '-lshell32', '-ladvapi32', '-luser32', '-lcomdlg32', '-lbcrypt', '-o', (Join-Path $OutputDirectory 'DirtTownTobii.exe')))
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'DirtTownTobii.ini') -Destination $OutputDirectory -Force
 if ($Tests) {
+    $launcherTest = Join-Path $OutputDirectory 'launcher-options-tests.exe'
+    Invoke-Compiler $cxx ($common + $includes + @((Join-Path $PSScriptRoot 'tests\launcher_options_tests.cpp'), '-lshell32', '-o', $launcherTest))
+    & $launcherTest
+    if ($LASTEXITCODE -ne 0) { throw 'Launcher argument tests failed.' }
+    foreach ($suite in @('freetrack', 'tracking_input')) {
+        $test = Join-Path $OutputDirectory "$suite-tests.exe"
+        $testSources = @((Join-Path $PSScriptRoot "tests\${suite}_tests.cpp"), (Join-Path $src 'tracking.cpp'), (Join-Path $src 'freetrack_input.cpp'), (Join-Path $src 'tracking_input.cpp'))
+        Invoke-Compiler $cxx ($common + $includes + $testSources + @('-lws2_32', '-o', $test))
+        & $test
+        if ($LASTEXITCODE -ne 0) { throw "$suite tests failed." }
+    }
     $test = Join-Path $OutputDirectory 'tracking-tests.exe'
     Invoke-Compiler $cxx ($common + $includes + @((Join-Path $PSScriptRoot 'tests\tracking_tests.cpp'), (Join-Path $src 'tracking.cpp'), '-lws2_32', '-o', $test))
     & $test
