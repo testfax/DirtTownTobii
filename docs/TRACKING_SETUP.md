@@ -1,189 +1,202 @@
-# Tobii input setup — 0.2.3
+# Tracking setup — Dirt Town Tobii 1.1.0
 
-This build uses **Tobii Eye Tracker 5 head tracking** through OpenTrack's native
-Tobii input. OpenTrack sends pose data to the mod over local UDP. The mod controls
-the camera directly; OpenTrack does not send mouse, keyboard, joystick, FreeTrack
-or VR input. **Keep Tobii Experience running**, with the tracker calibrated.
-The OpenTrack profile is unchanged from the working 0.1.0 version; an existing
-working setup does not need to be reinstalled.
+**Keep an already working OpenTrack profile.** Version 1.1.0 accepts both
+OpenTrack UDP and **FreeTrack 2.0 Enhanced** output. Start tracking, then launch
+Dirt Town through its normal Steam Play button or Steam desktop icon using the
+[1.1.0 Steam Launch Options setup](../README.md#install-and-launch-through-steam).
 
-For this update, close Dirt Town and replace the EXE and DLL together, keeping
-the existing root INI so your bindings survive. No OpenTrack profile change is
-required. An existing 0.2.2 INI gains the missing roll defaults: sensitivity
-**1.00×** and limit **30°**. Its `defaults_revision=1` stays unchanged, preserving
-current settings and bindings. An older, revision-0 INI still receives the
-original one-time 0.2.2 defaults migration and its
-**DirtTownTobii.ini.pre-0.2.2.bak** backup. Open **Esc → Tobii** beside **Settings**,
-then close the panel, hold your head upright, look straight ahead and use your
-recenter binding. After changing controls, wait for **Saved** before exiting.
+| Connection | Tracking software | OpenTrack Input | OpenTrack Output |
+|---|---|---|---|
+| Native Tobii | Tobii Experience | Tobii Eye Tracker | UDP over network → `127.0.0.1:4243` |
+| Game Hub | Tobii Game Hub | UDP over network | freetrack 2.0 Enhanced |
+
+Both carry X/Y/Z, yaw, pitch and roll into the same camera controls, filters
+and bindings. There is no manual transport selector in the mod. The root
+`DirtTownTobii.ini` configures the mod; the files under `setup/profiles` configure
+OpenTrack and serve a different purpose.
+
+## Native Tobii / UDP connection
+
+Use this section only when configuring a new profile or repairing this input.
 
 1. Install [OpenTrack 2026.1.0](https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0).
-   Exit Tobii Game Hub from its tray icon while using this native Tobii profile.
-2. Run **setup\InstallOpenTrackProfile.bat** from this package. It installs only
-   `DirtTownTobii.ini` in the Windows Documents folder used by OpenTrack. Choose
-   **DirtTownTobii.ini** in OpenTrack's profile list.
-3. Click **Start** in OpenTrack. The main window should show **Tobii Eye Tracker**
-   as Input, **UDP over network** as Output, and an empty Filter. Keep OpenTrack
-   running while the mod is running. The mod handles centering and sensitivity.
+2. Keep **Tobii Experience** running with the tracker calibrated. Exit Tobii
+   Game Hub from its tray icon while using OpenTrack's native Tobii input.
+3. Install the supplied native profile using
+   **setup\InstallOpenTrackProfile.bat**, then select **DirtTownTobii.ini**
+   in OpenTrack. For a portable installation, use the profile-location steps
+   below instead.
+4. Select **Input: Tobii Eye Tracker**, **Output: UDP over network**, and leave
+   **Filter** empty. Set the output destination to **127.0.0.1**, port **4243**.
+5. Click **Start** and confirm that both **Raw tracker data** and **Game data**
+   change when you turn and tilt your head. Leave tracking running and start
+   Dirt Town through Steam.
 
-Turn your head and check that OpenTrack's **Raw tracker data** Yaw/Pitch numbers
-change, then tilt your head toward a shoulder to check **Roll**, before starting
-the mod. **NO VIDEO** is normal for the native Tobii
-input; it provides pose values without a webcam preview. If all values remain
-zero while moving, first check that Tobii Experience is running.
+**NO VIDEO** is normal because this input does not provide a webcam preview.
+If its values stay at zero while you move, check the tracker in Experience
+before troubleshooting the game's camera.
 
-Run **DirtTownTobii.exe** with the same permissions as Steam/the game. With
-elevated Steam, right-click the launcher and choose **Run as administrator**.
-Wait for **Camera hook initialized**, enter a vehicle's first-person view and
-press **F9** while looking straight ahead.
+## Game Hub / FreeTrack connection
 
-## Sensitivity and bindings
+This connection uses Game Hub's pose output and OpenTrack's UDP input. It is
+the supported receive path for the Game Hub / Tracker 6 configuration; it does
+not require OpenTrack's native Tobii input.
 
-During a game session, press **Esc** and click **Tobii** beside **Settings**.
-The main menu also has this entry; **Ctrl+F8** opens the same controls panel.
-Beside Quit is retained as a main-menu fallback location. The panel is separate
-from the native **Controls → CAMERA** rows. If automatic cursor release is
-unavailable, open **Esc** first so you can use the mouse.
+1. Configure and calibrate the tracker in
+   [Tobii Game Hub](https://gaming.tobii.com/getstarted/), then keep Game Hub
+   running. Tracker 6 uses Game Hub; see
+   [Tobii's Tracker 6 software guidance](https://help.tobii.com/hc/en-us/articles/53643449175697-Do-I-need-Tobii-Experience-for-Tobii-Tracker-6).
+2. Configure Game Hub to send poses to OpenTrack using
+   [Tobii's OpenTrack guide](https://help.tobii.com/hc/en-us/articles/28217654574865-How-to-do-Opentrack-setup-for-Tobii-Game-Hub).
+   Use the tracker-specific software guidance above if an older section of
+   that guide describes Experience.
+3. Keep an existing working Game Hub profile. For a new profile, run
+   **setup\InstallGameHubProfile.bat** and select **DirtTownTobii-GameHub.ini**
+   in OpenTrack, or copy it to the portable profile directory described below.
+4. Set **Input: UDP over network**. The supplied profile's input port is
+   **4242**; match this to Game Hub's destination port if yours differs. Its
+   additional rotation offsets are zero.
+5. Set **Output: freetrack 2.0 Enhanced** and leave **Filter** empty. The
+   supplied profile selects **Use freetrack, disable TrackIR**. The output's
+   **Enable both** setting also supplies the FreeTrack interface.
+6. Leave **Center at startup** disabled, with mapping curves bypassed or
+   linear 1:1. The supplied profile already has these settings.
+7. Click **Start**. Confirm both raw and game data change when you move, then
+   leave Game Hub and OpenTrack running and start Dirt Town through Steam.
 
-The panel controls yaw/pitch/roll sensitivity, center stabilization, all-angle
-jitter reduction, optional auto-center, optional leaning, position input scale
-and each position dead zone.
-Changes apply immediately and save to the **root DirtTownTobii.ini beside the
-launcher**, not the OpenTrack profile. Wait for the panel's **Saved** status
-before exiting. These defaults also apply when using **Reset tracking settings**:
+In this connection, **UDP input** receives Game Hub's pose and **FreeTrack
+output** publishes it to the mod. A UDP output port is not part of this route.
+No FreeTrack client DLL needs to be copied into the game. **NO VIDEO** is normal.
 
-| Setting | Default |
-|---|---|
-| Re-center when returning to the game | Off |
-| Head Sensitivity Yaw | 2.00× |
-| Head Sensitivity Pitch | 2.00× |
-| Head Sensitivity Roll | 1.00× |
-| Center Stabilization | 1.00° |
-| Jitter reduction at all viewing angles | 0.35° |
-| Auto Center Enabled | Off |
-| Use Position Offsets in Cockpits | On |
-| Dead Zone Left / Right | 0.30 cm |
-| Dead Zone Forward / Back | 0.30 cm |
-| Dead Zone Up / Down | 0.30 cm |
+The mod does not activate Game Hub's upstream feed. If OpenTrack's readings
+remain zero, resolve the Game Hub → OpenTrack connection first. A receiver in
+the mod cannot produce missing poses. A crash of OpenTrack itself also needs
+separate diagnosis; switching to UDP input avoids its native Tobii-input
+startup path but cannot repair every cause of an OpenTrack crash.
 
-The saved `defaults_revision=1` prevents this upgrade from reapplying the values
-after you adjust them. Key bindings are preserved during both the upgrade and
-Reset tracking settings.
+### Sensitivity with Game Hub
 
-**Show advanced controls** includes **Invert roll** and **Roll limit**. The limit
-defaults to **30°** and accepts **0–60°**. Set roll sensitivity or its limit to
-zero to disable head tilt. A negative `roll_gain` in the mod INI stores inversion;
-the panel displays its absolute sensitivity and the separate inversion checkbox.
-The live camera-offset readout includes roll.
+Game Hub may apply sensitivity, smoothing, limits and an eye/head mix before
+OpenTrack receives a pose. The mod then applies its own controls to that pose.
 
-Version 0.2.2 accepted the sixth UDP axis but forced roll sensitivity to zero and
-omitted roll from the camera provider. Version 0.2.3 carries it through the
-desktop projection and matching camera uniforms. The profile already supplies
-the axis, so reinstalling or changing OpenTrack is unnecessary for the upgrade.
+For an already tuned Game Hub profile:
 
-**Jitter reduction at all viewing angles** defaults to **0.35°**, including when
-the setting is absent from an older INI. It suppresses small motion while looking
-away from neutral as well as around center. Set it to **0°** to disable it. This
-is an angular threshold; it does not add a timed pose hold or a spike gate.
-It applies to roll as well as yaw and pitch. Roll also shares center
-stabilization, smoothing and the existing recenter action. Recenter while upright
-to establish a level head neutral; this does not reset the native camera to
-vehicle forward.
+- Begin with mod **Head Sensitivity Yaw**, **Pitch** and **Roll** at **1.00×**
+  if you want to avoid an additional sensitivity multiplier. The supplied mod
+  defaults remain 2.00× yaw/pitch and 1.00× roll.
+- To let Game Hub provide the filtering, optionally set mod **Center
+  Stabilization** and **Jitter reduction at all viewing angles** to **0°**, and
+  advanced **Smoothing** to **0 ms**.
+- Adjust one application's sensitivity or filtering at a time. The mod's
+  camera limits and toggle/recenter controls still apply.
 
-**Steady view preset** is an optional alternative. It sets yaw/pitch to **1.50×** with inversion preserved,
-center stabilization and jitter reduction to **0.50°**, and smoothing to
-**120 ms**. It turns off auto-center, leaning and recentering on focus return,
-while preserving roll sensitivity, bindings, limits, tracking toggle and network
-settings.
+These are optional tuning choices, not automatic changes made by 1.1.0.
 
-Use **Bind** beside an action to assign a keyboard chord, extra mouse button, joystick
-button or hat direction. F9 recenters; F10 toggles tracking; Ctrl+F8 opens the
-panel. **Head Tracking (Hold)** starts unbound and temporarily enables tracking
-when the persistent toggle is off. Joystick bindings identify the device by
-instance GUID, so matching button numbers on different sticks stay separate.
-The mod observes input without changing the game's or Gremlin's assignments;
-use the pause menu while capturing a binding.
+## Automatic source selection
 
-The names match the applicable [Star Citizen head controls documented by Tobii](https://help.tobii.com/hc/en-us/articles/360016498378-Star-Citizen).
-The mod's displayed multipliers, degrees and centimetres describe its own
-response implementation. They are not a claim of matching Star Citizen's
-undocumented numerical curves. Input Mix, Gaze Responsiveness and gaze-based
-Camera Boost require eye data that this head-pose feed does not contain.
+The mod selects the first live source. UDP wins if both sources initially
+become live together. It keeps the selected source while that stream updates;
+it does not add UDP and FreeTrack poses together or alternate between them.
+If the selected source stops updating for the configured timeout, normally
+**400 ms**, a live alternate source can take over. The mod recalibrates neutral
+when sources change, with normal smoothing.
 
-For an installed OpenTrack, the profile directory is normally
-`Documents\opentrack-2.3`. For the portable distribution, it is `ini` beside the
-OpenTrack program. For portable OpenTrack, open the menu beside **Profile**,
-select **Open configuration directory**, and copy `setup/profiles/DirtTownTobii.ini`
-there. Alternatively pass that directory explicitly:
+The panel and DLL log identify **UDP** or **FreeTrack** as the current source.
+For an intentional switch, stop the current OpenTrack output and start the
+other profile. Use one active output during normal play.
+
+FreeTrack uses shared memory in the same Windows session. If the log reports
+mapping-access errors, check that OpenTrack has permissions compatible with
+Steam and the game. The mod's reader does not install client DLLs or change
+registry entries. OpenTrack's own output may perform its normal client
+registration when started.
+
+### Held poses and lost tracking
+
+Stream freshness does not prove that the tracker is seeing your face.
+OpenTrack can continue publishing held values after an upstream tracker stops
+producing new poses. The mod detects a stopped output stream but cannot infer
+hidden upstream face-tracking loss from FreeTrack's frame counter. Handle that
+condition in the tracking software or toggle the mod off with **F10**.
+
+## Camera controls and bindings
+
+Press **Esc → Tobii**, beside **Settings**, or **Ctrl+F8**. The main menu has
+the same entry. If mouse capture prevents using the panel, open Esc first.
+Default actions are **F9** to recenter and **F10** to toggle; **Head Tracking
+(Hold)** starts unbound. Bindings can use keyboard chords, extra mouse buttons,
+joystick buttons or hats.
+
+The panel controls yaw, pitch, roll, center stabilization, jitter reduction,
+auto-center, leaning, input scale and position dead zones. For the full defaults
+table and binding instructions, see
+[the README controls reference](../README.md#in-game-controls).
+
+Roll sensitivity defaults to **1.00×**, with a **30°** limit. Advanced controls
+include inversion and a **0–60°** roll limit. Setting sensitivity or the limit
+to zero disables head tilt. Roll uses the same stabilization, smoothing and
+recenter action as yaw and pitch. Recenter upright to establish neutral head
+tilt; this does not reset the game's native look direction to vehicle forward.
+
+Settings save to the **root mod INI in the release folder**, not to the
+OpenTrack profile. Wait for the panel's **Saved** status before exiting.
+`defaults_revision=1` continues to prevent repeated default resets. A copied
+revision-1 INI retains its values; the existing earlier migration and backup
+behavior is unchanged.
+
+## Profile installation and location
+
+For portable OpenTrack, use **Profile → Open configuration directory** and
+copy the desired profile from `setup/profiles` into that directory. An installed
+OpenTrack normally uses `Documents\opentrack-2.3`; the setup scripts resolve
+Windows' actual Documents location, including redirection.
+
+The optional profile installers affect OpenTrack's named profile files. They
+are for first-time input setup, not for launching Dirt Town. Keep an existing
+working profile instead of reinstalling it. When replacing a different file,
+the installer retains a timestamped backup. It does not select the profile
+for you or change game/joystick/Gremlin settings.
+
+The PowerShell installer also accepts an explicit profile directory:
 
 ```powershell
-.\setup\InstallOpenTrackProfile.ps1 -ProfileDirectory 'C:\your\opentrack\ini'
+.\setup\InstallOpenTrackProfile.ps1 -Mode Native -ProfileDirectory 'C:\your\opentrack\ini'
+.\setup\InstallOpenTrackProfile.ps1 -Mode GameHub -ProfileDirectory 'C:\your\opentrack\ini'
 ```
 
-The installer uses Windows' actual Documents location, including OneDrive or
-other redirection. It does not alter other profiles, OpenTrack's selected
-profile, registry entries, global settings or startup detection. If an existing
-`DirtTownTobii.ini` differs, the installer saves a timestamped backup of that
-file before replacing it. An identical copy is left as it is.
-
-The profile's UDP destination is `127.0.0.1:4243`. The mod and profile must use the
-same port. Do not select a joystick or mouse output: the supplied profile already
-selects UDP. No existing joystick or Gremlin profile needs to change.
-
-## Scope
-
-The native OpenTrack Tobii input currently subscribes to **head pose only**.
-Independent gaze movement is not included. Tobii Game Hub can send a combined
-Extended View signal through OpenTrack for its supported games, but activation
-for Dirt Town has not been verified and is not required by this setup.
-
-OpenTrack 2026.1.0 does not expose a documented `--profile` or `--start` command
-line option in its application entry point. This package therefore uses the
-profile selector and Start button instead of invented command line switches.
+`InstallOpenTrackProfile.bat` selects Native mode; `InstallGameHubProfile.bat`
+selects GameHub mode. The Game Hub profile configures OpenTrack, not Game Hub.
 
 ## Axis conventions
 
-OpenTrack yaw is positive to the right and pitch is positive upward, matching
-this mod's local camera offsets. Native Tobii input negates the tracker's X
-translation; OpenTrack X is positive to the left, while the camera's local X
-is positive to the right. If positional tracking is enabled, use `x_gain=-1`
-with this supplied native Tobii profile. Y is positive upward and Z is positive
-toward the user (backward from the screen). Translation is enabled by default.
+Both transports are normalized to X/Y/Z in centimetres and yaw/pitch/roll in
+degrees. FreeTrack's millimetres and radians are converted in its receiver
+before both inputs use the same filtering and camera path.
 
-## Source verification
+OpenTrack yaw is positive right and pitch positive up. Its native Tobii input
+negates the tracker's X translation: OpenTrack X is positive left while camera
+local X is positive right. The mod's default `x_gain=-1` accounts for that.
+Y is positive upward and Z is toward the user, backward from the screen.
+If a custom profile inverts an axis upstream, change the profile or the mod's
+corresponding inversion once rather than reversing it in both places.
 
-Profile keys and behavior were checked against the released **opentrack-2026.1.0**
-source and the upstream UDP specification:
+Both receivers supply a six-axis pose without separate eye-gaze values.
+Game Hub can incorporate gaze before sending the pose; adjust that behavior
+in Game Hub. The mod's multipliers, degrees and centimetres describe its own
+response, not another game's proprietary numerical curves.
+
+## References and validation scope
+
+The profiles and receiver implementation were checked against
+**opentrack-2026.1.0**:
 
 - [Native Tobii input](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/tracker-tobii/tobii.cpp)
-  subscribes to `tobii_head_pose_subscribe`, converts radians to degrees and
-  millimetres to centimetres. It does not depend on a game title being recognized.
-- [Module and main settings](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/logic/main-settings.hpp)
-  define `tracker-dll`, `protocol-dll`, `filter-dll`, `apply-mapping-curves`,
-  `centering-mode`, and the related configuration keys.
-- [UDP output settings](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/proto-udp/ftnoir_protocol_ftn.h)
-  define the `udp-proto` section, four IP components and port.
-- [UDP output implementation](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/proto-udp/ftnoir_protocol_ftn.cpp)
-  sends the six-double pose array as a single datagram.
-- [UDP protocol](https://github.com/opentrack/opentrack/wiki/UDP-Protocol): exactly
-  48 bytes, little-endian IEEE-754 doubles, x/y/z in centimetres followed by
-  yaw/pitch/roll in degrees.
-- [OpenTrack axis directions](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/proto-mouse/ftnoir_protocol_mouse.cpp)
-  apply positive yaw to rightward motion and invert positive pitch for upward
-  screen motion. This source is used only to verify convention; mouse output
-  is not enabled or used by this mod.
-- [Profile directory implementation](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/options/globals.cpp)
-  and [application identifier](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/cmake/opentrack-variant.cmake)
-  define the Documents and portable directories.
-- [Entry point](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/opentrack/main.cpp)
-  and [application initialization](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/gui/init.cpp)
-  do not parse profile/start switches.
+- [UDP input](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/tracker-udp/ftnoir_tracker_udp.h)
+- [FreeTrack settings](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/proto-ft/ftnoir_protocol_ft.h) and [publication](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/proto-ft/ftnoir_protocol_ft.cpp)
+- [UDP output](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/proto-udp/ftnoir_protocol_ftn.cpp) and [protocol](https://github.com/opentrack/opentrack/wiki/UDP-Protocol)
+- [Tracker 6 game support](https://help.tobii.com/hc/en-us/articles/53614743776145-Which-games-work-with-Tobii-Tracker-6)
 
-A tester confirmed live camera tracking worked with this setup, then reported
-unwanted movement and intermittent freezes. Version 0.2.1 moves controller reads
-and logging off the render thread and gives rendering and UI maintenance one
-filter clock. The camera advances from each eligible world render. Stale
-controller snapshots are released after 250 ms and require release before
-reactivation. This has not yet established a hardware-level fix for the reported
-freezes. The 0.2.3 roll path also needs a live Windows game/Tobii test; the next
-live test uses the same OpenTrack setup.
+The testing user confirmed the Steam startup workflow on December 6, 2026.
+This is not a report of testing every tracker model or Game Hub configuration.
+Protocol and integration tests cover receiver behavior; the detailed record
+and remaining live-test limits are in [Validation](VALIDATION.md).
