@@ -68,6 +68,88 @@ bool button(const InputSnapshot& snapshot) {
 bool connected(const InputSnapshot& snapshot) {
     return !snapshot.controllers.empty() && snapshot.controllers[0].connected;
 }
+
+void test_render_fallback_bindings() {
+    // Exercise saved bindings through the same nonblocking poll + BindingEdge
+    // path used by the camera provider when no native menu callback exists.
+    auto source = std::make_shared<Source>();
+    source->button = true; // A control already held at startup must not fire.
+    std::array<bool, 256> keys{};
+    AsyncInputManager manager(
+        [source](double time) { return source->read(time); },
+        [&keys](auto& output) { output = keys; }, now);
+    check(manager.initialize(), "fallback input worker starts without a UI callback");
+    const auto stick = *parse_binding("joy:{11111111-2222-3333-4444-555555555555}:button:0");
+    const auto hat = *parse_binding("joy:{11111111-2222-3333-4444-555555555555}:pov:0:2");
+    const auto key = *parse_binding("key:120:0");
+    std::array<BindingEdge, 3> edges;
+    bool focused = true;
+    const auto frame = [&] {
+        const auto& snapshot = manager.poll(now(), true);
+        return std::array<bool, 3>{
+            edges[0].update(binding_down(stick, snapshot), focused),
+            edges[1].update(binding_down(hat, snapshot), focused),
+            edges[2].update(binding_down(key, snapshot), focused)};
+    };
+    const auto release_controls = [&] {
+        source->button = false;
+        source->pov = -1;
+        const auto prior = source->calls.load();
+        return eventually([&] {
+            frame();
+            return source->calls > prior + 1 && connected(manager.snapshot()) &&
+                !manager.down(stick) && !manager.down(hat);
+        });
+    };
+    check(eventually([&] { frame(); return connected(manager.snapshot()); }),
+          "camera-style polling receives controller packets without native menu activity");
+    check(!manager.down(stick) && !frame()[0], "startup-held joystick binding requires release in fallback");
+    check(release_controls(), "fallback sees the physical startup release");
+    source->button = true;
+    check(eventually([&] { return frame()[0]; }), "saved joystick button triggers in fallback");
+    check(!frame()[0], "held joystick button does not repeatedly trigger in fallback");
+
+    focused = false;
+    check(!frame()[0], "fallback suppresses joystick actions outside game focus");
+    focused = true;
+    check(!frame()[0] && manager.down(stick), "returning focus with joystick held requires a new release");
+    check(release_controls(), "focus recovery observes physical release");
+    source->button = true;
+    check(eventually([&] { return frame()[0]; }), "fresh joystick press works after focus recovery");
+    source->pov = 2;
+    check(eventually([&] { return frame()[1]; }), "saved joystick POV binding works in fallback");
+
+    source->block();
+    check(source->wait_blocked(), "controller worker is blocked while fallback stays responsive");
+    const auto blocked_calls = source->calls.load();
+    keys[120] = true;
+    check(frame()[2], "keyboard binding remains responsive during fallback controller stall");
+    check(source->calls == blocked_calls && source->other_thread,
+          "fallback polling never enters the controller driver on the calling thread");
+    std::this_thread::sleep_for(280ms);
+    frame();
+    check(!manager.down(stick) && !manager.down(hat) && !connected(manager.snapshot()),
+          "fallback discards stale joystick button and POV state");
+    source->release();
+    bool spurious_edge = false;
+    check(eventually([&] {
+        const auto pressed = frame();
+        spurious_edge = spurious_edge || pressed[0] || pressed[1];
+        return connected(manager.snapshot());
+    }), "fallback controller stream reconnects after stall");
+    check(!spurious_edge && !manager.down(stick) && !manager.down(hat),
+          "held joystick controls cannot retrigger when fallback stream recovers");
+    check(release_controls(), "recovered fallback sees release before rearming");
+    source->button = true;
+    source->pov = 2;
+    bool button_seen = false, hat_seen = false;
+    check(eventually([&] {
+        const auto pressed = frame();
+        button_seen = button_seen || pressed[0];
+        hat_seen = hat_seen || pressed[1];
+        return button_seen && hat_seen;
+    }), "button and POV bindings both resume after recovery release");
+}
 }
 
 int main() {
@@ -146,5 +228,6 @@ int main() {
     check(now() - before_destroy < .100, "destructor never joins a blocked driver");
     source->release();
     std::this_thread::sleep_for(20ms);
-    std::cout << "PASS: " << checks << " async input checks (blocked driver, responsive UI/keyboard, stale input, recovery and lifetime)\n";
+    test_render_fallback_bindings();
+    std::cout << "PASS: " << checks << " async input checks (blocked driver, responsive UI/keyboard, stale input, recovery, lifetime and UI-independent saved joystick bindings)\n";
 }

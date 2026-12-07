@@ -190,6 +190,9 @@ template<class T> void put(std::vector<char>& b, size_t pos, T value) {
 // checks. The test hash maps marker bytes to expected fingerprints; it does
 // not claim to execute or validate the proprietary game binary.
 std::string fixture_hash(std::string_view bytes) {
+    // The byte after each marker represents a fixed instruction byte. It is
+    // outside every signature mask and must survive unchanged in the hash input.
+    if (bytes.size() < 2 || bytes[1] != 0x5a) return "changed synthetic function body";
     if (bytes.size() == 61012 && bytes[0] == 0x11) return "6d63d03590ecbd879925007adb862cf80c453605b74fa71e987bedea7fed8800";
     if (bytes.size() == 482 && bytes[0] == 0x22) return "0652d2929eeb3e30f0ab69e984722f0b074f46182fed6cb3bd6d24c872b9ab56";
     if (bytes.size() == 837 && bytes[0] == 0x33) return "8f67946d4c0b7715769d45d601dc849b4c3e4df2be2e0a2489b5cb039b35c1f0";
@@ -202,7 +205,7 @@ std::string fixture_hash(std::string_view bytes) {
 void call(std::vector<char>& b, uint32_t operand, uint32_t target) {
     b[operand - 1] = static_cast<char>(0xe8); put<int32_t>(b, operand, static_cast<int32_t>(target) - static_cast<int32_t>(operand) - 4);
 }
-std::vector<char> module_fixture(bool duplicate = false) {
+std::vector<char> module_fixture(bool duplicate = false, bool relocated = false) {
     std::vector<char> b(0x42000, 0);
     put<uint16_t>(b, 0, 0x5a4d); put<uint32_t>(b, 0x3c, 0x80);
     const size_t pe = 0x80, optional = pe + 24, sections = optional + 0xf0;
@@ -215,18 +218,23 @@ std::vector<char> module_fixture(bool duplicate = false) {
     put<uint32_t>(b, sections + 36, 0x60000000);
     put<uint32_t>(b, sections + 40 + 8, 0x1000); put<uint32_t>(b, sections + 40 + 12, 0x40000);
     put<uint32_t>(b, sections + 40 + 36, 0x40000000);
-    const uint32_t begins[]{0x1000, 0x11000, 0x12000, 0x13000, 0x14000, 0x15000, 0x16000, 0x20000};
+    // Move each function by a different amount to exercise relocation rather
+    // than an ASLR-only base shift. The function table remains RVA-sorted.
+    const std::array<uint32_t, 8> begins = relocated ?
+        std::array<uint32_t, 8>{0x3000, 0x13000, 0x14200, 0x15300, 0x16800, 0x17a00, 0x19000, 0x21000} :
+        std::array<uint32_t, 8>{0x1000, 0x11000, 0x12000, 0x13000, 0x14000, 0x15000, 0x16000, 0x20000};
     const uint32_t sizes[]{61012, 482, 837, 859, 183, 183, 6559, 61012};
     const char markers[]{0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x11};
     for (unsigned i = 0; i != (duplicate ? 8u : 7u); ++i) {
         put<uint32_t>(b, 0x40000 + i * 12, begins[i]);
         put<uint32_t>(b, 0x40000 + i * 12 + 4, begins[i] + sizes[i]);
         b[begins[i]] = markers[i];
+        b[begins[i] + 1] = 0x5a;
     }
-    call(b, 0x1000 + 0x7b5, 0x11000);
-    call(b, 0x1000 + 0x3faa, 0x16000);
-    call(b, 0x12000 + 0x258, 0x1000);
-    call(b, 0x13000 + 0x153, 0x1000);
+    call(b, begins[0] + 0x7b5, begins[1]);
+    call(b, begins[0] + 0x3faa, begins[6]);
+    call(b, begins[2] + 0x258, begins[0]);
+    call(b, begins[3] + 0x153, begins[0]);
     return b;
 }
 void expect_rejected(const std::vector<char>& bytes) {
@@ -256,8 +264,40 @@ void profile_tests() {
     b = module_fixture(); b.resize(32); expect_rejected(b);
     expect_rejected({});
 }
+
+void updated_build_profile_tests() {
+    // None of these bytes belong to the required native functions. A game
+    // update may change them (and therefore the whole-file digest) without
+    // changing the camera resolver's compatibility evidence.
+    auto b = module_fixture();
+    put<uint32_t>(b, 0x80 + 8, 0x69234567); // PE TimeDateStamp.
+    b[0x40800] = 0x35;                     // Unrelated readable section data.
+    b[0x30010] = 0x6a;                     // Unrelated executable section bytes.
+    auto result = resolve_camera_addresses({b.data(), b.size()}, 0x140000000, fixture_hash);
+    require(result.renderer == 0x1000 && result.projection == 0x11000 &&
+            result.vertex_uniforms == 0x14000 && result.fragment_uniforms == 0x15000 &&
+            result.view_builder == 0x16000 && result.gameplay_callers[0] == 0x1225c &&
+            result.gameplay_callers[1] == 0x13157,
+            "Unrelated executable changes incorrectly rejected compatible camera functions");
+
+    b = module_fixture(false, true);
+    put<uint32_t>(b, 0x80 + 8, 0x6a345678);
+    result = resolve_camera_addresses({b.data(), b.size()}, 0x7ff600000000, fixture_hash);
+    require(result.renderer == 0x3000 && result.projection == 0x13000 &&
+            result.vertex_uniforms == 0x16800 && result.fragment_uniforms == 0x17a00 &&
+            result.view_builder == 0x19000 && result.gameplay_callers[0] == 0x1445c &&
+            result.gameplay_callers[1] == 0x15457,
+            "Relocated compatible functions or their updated relative calls were not resolved");
+
+    // A permissive whole-file policy must not weaken the function/call checks.
+    b = module_fixture(false, true); b[0x16801] ^= 1; expect_rejected(b);
+    b = module_fixture(false, true); call(b, 0x14458, 0x13000); expect_rejected(b);
+    b = module_fixture(false, true); b[0x37b4] = static_cast<char>(0xe9); expect_rejected(b);
+    b = module_fixture(true, true); expect_rejected(b);
+    b = module_fixture(false, true); put<uint32_t>(b, 0x40000 + 4, 0x3000 + 61013); expect_rejected(b);
+}
 }
 int main() {
-    try { math_tests(); roll_tests(); profile_tests(); std::puts("PASS: camera composition, desktop roll/inverse/view matrices, aspect/depth preservation, primary/mirror routing, culling, 10,000-frame no-drift tests, PE/call graph validation and invalid inputs"); return 0; }
+    try { math_tests(); roll_tests(); profile_tests(); updated_build_profile_tests(); std::puts("PASS: camera composition, desktop roll/inverse/view matrices, aspect/depth preservation, primary/mirror routing, culling, 10,000-frame no-drift tests, unrelated build changes, relocated function fingerprints, PE/call graph validation and invalid inputs"); return 0; }
     catch (const std::exception& e) { std::fprintf(stderr, "FAIL: %s\n", e.what()); return 1; }
 }
