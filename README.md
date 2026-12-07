@@ -6,10 +6,7 @@ Head tracking for Dirt Town on Windows 64-bit: look around, tilt and lean in the
 
 | Download | What to install |
 |---|---|
-| [DirtTownTobii.zip](https://github.com/testfax/DirtTownTobii/releases/download/v1.1.1/DirtTownTobii.zip) | The mod |
 | [OpenTrack installer](https://github.com/opentrack/opentrack/releases/download/opentrack-2026.1.0/opentrack-2026.1.0-win32-setup.exe) · [Latest release](https://github.com/opentrack/opentrack/releases/latest) | OpenTrack for Windows; required for both trackers |
-| [Tobii Eye Tracker 5 software](https://gaming.tobii.com/getstarted/?bundle=tobii-et5) | Tobii Experience and drivers for the direct connection below |
-| [Tobii Game Hub](https://gaming.tobii.com/getstarted/?bundle=game-hub) | Game Hub 5.0 or newer for Tracker 6; also supports Eye Tracker 5 |
 
 ## Install and launch through Steam
 
