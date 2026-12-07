@@ -1,214 +1,46 @@
 {
-  "version": "1.1.2",
-  "tag": "v1.1.2",
+  "version": "1.1.3",
+  "tag": "v1.1.3",
   "prepared_date": "2026-12-07",
   "base_repository": "https://github.com/testfax/DirtTownTobii",
-  "base_commit": "593b3ee68809d3f2515b108fba104477ab2e1e48",
+  "base_commit": "8cad17349dbab268a043f188c580ff9b912f3cb4",
+  "change_scope": "Escape-menu button anchor selection and deduplication order; release version labels and documentation.",
   "native_compiler": "g++ (Debian 14.2.0-19) 14.2.0",
-  "native_suites_passed": 12,
-  "native_results": {
-    "async_input": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "PASS: 44 async input checks (blocked driver, responsive UI/keyboard, stale input, recovery, lifetime and UI-independent saved joystick bindings)"
+  "native_suites_passed": 1,
+  "targeted_validation": [
+    {
+      "name": "portable native UI test compilation",
+      "command": "g++ -std=c++20 -O2 -Wall -Wextra -Werror -Isrc tests/native_ui_tests.cpp src/native_ui_profile.cpp -o /tmp/dirttown-native-ui-tests-1.1.3",
+      "exit_code": 0,
+      "output": ""
     },
-    "camera": {
-      "compile_exit_code": 0,
-      "run_exit_code": 0,
-      "flags": [
-        "-std=c++20",
-        "-O2",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-pthread",
-        "-Isrc"
-      ],
-      "output": "PASS: camera composition, desktop roll/inverse/view matrices, aspect/depth preservation, primary/mirror routing, culling, 10,000-frame no-drift tests, coherent 27140130/27184849 profiles and Sim layouts, unrelated build changes, relocation, all four call edges, mixed/ambiguous profile rejection and invalid inputs"
+    {
+      "name": "Windows x64 UI source syntax check",
+      "command": "/workspace/scratch/f649fd896c05/toolchain/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64/bin/x86_64-w64-mingw32-g++ -std=c++20 -O2 -Wall -Wextra -Werror -D_WIN32_WINNT=0x0A00 -Isrc -Ithird_party/minhook/include -fsyntax-only src/native_menu.cpp src/native_ui_profile.cpp",
+      "exit_code": 0,
+      "output": ""
     },
-    "freetrack": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "FreeTrack tests passed: 118 checks"
-    },
-    "hotkeys": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "Passed 53 binding checks."
-    },
-    "integration": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "PASS: 294 integration checks (real UDP -> filter -> six-axis camera -> roll projection/uniforms, units/gains, optics preserved, no drift, packet loss, exclusive bind)"
-    },
-    "launcher_options": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "Launcher options: 82 checks passed."
-    },
-    "launcher_session": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "PASS: 17 launcher session checks (launch ordering, optional mod failure, lifetime wait and game exit code)"
-    },
-    "native_ui": {
-      "compile_exit_code": 0,
-      "run_exit_code": 0,
-      "checks_passed": 117,
-      "flags": [
-        "-std=c++20",
-        "-O2",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-Isrc"
-      ],
-      "output": "PASS: native UI profiles, code bounds/signatures, Render uniqueness, cursor call graph, ESC fallback and context dedup (117 checks)"
-    },
-    "settings": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "PASS: 235 settings checks (legacy migration, round trip, bounds, invalid data, duplicate bindings, preset scope)"
-    },
-    "tracking": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "PASS: 368 checks (wire protocol, filtering, recovery, actual UDP)"
-    },
-    "tracking_clock": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "PASS: 38 tracking-clock checks (shared time, interleaved callbacks, EMA and stall recovery)"
-    },
-    "tracking_input": {
-      "compile_exit_code": 0,
-      "flags": [
-        "-O2",
-        "-std=c++20",
-        "-pthread",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-Isrc"
-      ],
-      "run_exit_code": 0,
-      "output": "PASS: 68 combined-input checks (FreeTrack/UDP equivalence, axes, camera, source selection, loss, recenter, roll and actual UDP receiver)"
+    {
+      "name": "portable native UI regression suite",
+      "command": "/tmp/dirttown-native-ui-tests-1.1.3",
+      "exit_code": 0,
+      "output": "PASS: native UI profiles, code bounds/signatures, Render uniqueness, cursor call graph, ESC row selection and context dedup (129 checks)\n"
     }
+  ],
+  "previous_full_suite_validation": {
+    "version": "1.1.2",
+    "portable_suites_passed": 12,
+    "record": "https://github.com/testfax/DirtTownTobii/blob/v1.1.2/docs/BUILD_RECEIPT.json",
+    "freshly_rerun_for_this_release": false
   },
   "windows_toolchain": "LLVM-MinGW 20261202 UCRT x86_64",
-  "windows_build_command": "python build_cross.py --toolchain <LLVM-MinGW-bin-directory> --tests",
+  "windows_build_command": "python build_cross.py --toolchain <LLVM-MinGW-bin-directory>",
   "windows_build_exit_code": 0,
-  "windows_tests_compiled": [
-    "async-input-tests.exe",
-    "camera-tests.exe",
-    "freetrack-tests.exe",
-    "hotkeys-tests.exe",
-    "integration-tests.exe",
-    "launcher-options-tests.exe",
-    "launcher-session-tests.exe",
-    "native-ui-tests.exe",
-    "settings-tests.exe",
-    "tracking-clock-tests.exe",
-    "tracking-input-tests.exe",
-    "tracking-tests.exe"
-  ],
   "windows_tests_executed": false,
   "binaries": {
     "DirtTownTobii.exe": {
       "bytes": 1606144,
-      "sha256": "c7f45e16a46e230f287873595b0cd6828377ac4ece6cd20cf59887ed300760d4",
+      "sha256": "24c58bf3da9a5ecb19610e3ace14d5f5fd6b7b8ec58059bf37e149c2330637f4",
       "format": "Windows x64 PE32+",
       "imports": [
         "SHELL32.dll",
@@ -231,8 +63,8 @@
       ]
     },
     "DirtTownTobii.dll": {
-      "bytes": 1865728,
-      "sha256": "32a708012ba0068f44c2c6af3ffb86f3bd09ee3e1b727e36d08726fb45984a6d",
+      "bytes": 1866752,
+      "sha256": "68049e498b1a8106904f2e3691747e00e88036ea79bf717b177f7e6b27e7ec12",
       "format": "Windows x64 PE32+",
       "imports": [
         "WS2_32.dll",
@@ -255,32 +87,19 @@
       ]
     }
   },
-  "profile_sources": {
-    "camera": "https://github.com/ecke101/dirttown-vr-mod/tree/50b07c797ac50411b4b8cdc9c1d46d8120bea439",
-    "native_ui_and_sim_layout": "https://github.com/masterknack/DirtTown-ModLoader/tree/2b103dc8e26f9a209c84fc4f4c4b103bef62deaf",
-    "steam_builds": [
-      "27140130",
-      "27184849"
-    ]
-  },
   "source_verification": {
-    "camera_renderer_fingerprint_selects_coherent_code_and_sim_layout": true,
-    "camera_profiles_verify_full_masked_function_fingerprints_and_four_call_edges": true,
-    "native_ui_requires_matching_executable_and_camera_profile_identity": true,
-    "native_ui_targets_verify_text_bounds_and_prologue_bytes": true,
-    "native_ui_render_pattern_requires_unique_match": true,
-    "cursor_hook_requires_unique_focus_and_grab_patterns_and_matching_call_targets": true,
-    "steam_game_launch_and_wait_logic_unchanged_except_version_banner": true,
-    "default_ini_byte_identical_to_base": true,
-    "tracking_settings_and_binding_logic_unchanged_except_version_comment": true,
-    "upstream_profile_constants_compared_independently": true
+    "camera_profiles_and_hook_byte_identical_to_1_1_2": true,
+    "native_ui_address_tables_and_scanner_patterns_byte_identical_to_1_1_2": true,
+    "default_ini_byte_identical_to_1_1_2": true,
+    "steam_launch_and_tracking_settings_logic_unchanged_except_version_labels": true,
+    "validated_ui_source_hashes_match_packaged_build_source": true
   },
   "source_hashes": {
     "Build.ps1": "b0224efacb7194be6bcf70de26ed3df05f0dffd9ec3ebe4279ec7a8aba40e093",
     "DirtTownTobii.ini": "505dc0d65ab58a80d0b2c9f44ba51ebdc2b6816a2d509fa83a2d2404e42bb800",
     "build_cross.py": "e827720ccf605e5f1015683255b2bcd52c157b0b131741c463e8c3dd14f4bef3",
     "scripts/package_release.py": "f665739c383ec1e5546bd8d122f9f07f88ba05a6f7a487c8eb335d6037d8e00d",
-    "src/app_settings.cpp": "0bc70adc81bf86b4f0e09c72d422b59e1e0b7df7da7023fa974948d1758fefa3",
+    "src/app_settings.cpp": "e9e44f4beb60feb552fef1a10f9e7a06e1c7f99673cb4d4e4f2b454cbebaf244",
     "src/app_settings.hpp": "c805593085cb92d4e0af295fcc312a38e8e39a5268dfd7b02ada7ec999b7965b",
     "src/async_input.cpp": "b5231f8aa33cc81f68960eafe702bb9522e68a487828a4cd12dd3833a76c0e3f",
     "src/async_input.hpp": "607956c14810e7f244dd74718e04e3d142cb61d501ef6ba949c918ffe9a1dea3",
@@ -297,14 +116,14 @@
     "src/game_build.hpp": "b282eec0abb5fda1decd4e9f5957be1535d5f65ee90d26b5f7c22ed2d754fb83",
     "src/hotkeys.cpp": "167489941a6d259b743da0fe161d68faad2773954ec8c17f10fbd2891b5613fd",
     "src/hotkeys.hpp": "4049238d85be41e274bc52f773cd7eed20fe25f6251731ffc87210f6f4184bc2",
-    "src/launcher.cpp": "a454b950aaf14c5e5d76ee2a9965cfc509e9624758816290f2d6ab8f10c3ee0b",
+    "src/launcher.cpp": "5d53ee5e6175f4cc8135577811ee2df77b84028e468b98fecadc49b0e343fc5b",
     "src/launcher_options.hpp": "cffa14338cc4702fc4783a8cd2cfff938907f602f54bbf90f5adae5eb34b0fd9",
     "src/launcher_session.hpp": "c7abae3cf427b04e039c217a5f76d64807de0f6513250f70c3a51db6ccc82519",
-    "src/main.cpp": "411a5cf9b519ac603762af236a5f22d93247ba4dfd6987fa14385d3de0088b02",
-    "src/native_menu.cpp": "45475b48c1b546eee2ff5bdfe7a545227c21139481082621edf0aa95b1bd7e00",
-    "src/native_menu.hpp": "f3bba0c3b941cb76c10a264ddde6119e21ae22533bd1de4ec0138600ea76a43f",
-    "src/native_ui_profile.cpp": "5ada24936380c7d9c45e48aa6f8d368948262432175dc7490b7369cf6cf41145",
-    "src/native_ui_profile.hpp": "0a4bad6de36ee54b563bf41d17ecd0a8621f7825f2e5a702734aa7938bfd475b",
+    "src/main.cpp": "1e491409c88e7efb802cce052af28048550cb577603d9ac1c8e0dd9fe07ff255",
+    "src/native_menu.cpp": "f1441a0c2234db62a7398aa96c64f3cb8501eaff4cde65ea162029b7ca5a0479",
+    "src/native_menu.hpp": "9b96b5676ee4d2b1bd2dd7038c5c5be8e543810b53dd2bc05d207ae882090b85",
+    "src/native_ui_profile.cpp": "70391ab7284266086099fbb01db7eab7f6273d53f0fe59c2db4fd390c238cc28",
+    "src/native_ui_profile.hpp": "62b0ea5e02ff76837db93b92ec396e5ef55f2a13fd822be66ca19a62327269cc",
     "src/roll_math.hpp": "c56eddd226a932e2fa240621931e6e27de6a3e221ccd0f78fd5da3ebd1d20ed8",
     "src/tracking.cpp": "791b5bd552d842b158b46ceae38f62e3caa36deaa618158866b0dc629e209056",
     "src/tracking.hpp": "fd49275577b48ff12869e951139336b92be9e5e15d729c56f7f78e8f11132d1f",
@@ -319,7 +138,7 @@
     "tests/integration_tests.cpp": "5ebed765fed8740be741ff58493851a5de55fbc2681872119801f499650fcd28",
     "tests/launcher_options_tests.cpp": "eb9a40e02bd01aebc2c03c1d572691326b74fe3dab9cbb6182f8b0eb91b9b977",
     "tests/launcher_session_tests.cpp": "3acf02a7978529d4ee844cdbd673c2627c37b40a44ece12f9d5bb3847e869b31",
-    "tests/native_ui_tests.cpp": "3e32177775a5f63b6097ec1016b4cfe03adcebcff92ef9fa0e9c155b23210347",
+    "tests/native_ui_tests.cpp": "eaa500e67589f1aeff87ce36b6a720514a020b07af7f567ab5285a488c2559a0",
     "tests/settings_tests.cpp": "46400df454766cd1487290c85d44c254ceede8a9216914ee36eb768dc76161c4",
     "tests/tracking_clock_tests.cpp": "8bbf1e0f1f6550c9728a1f154ac00368288adada92d89f6b2250b3004452319a",
     "tests/tracking_input_tests.cpp": "ae95a84582730c06a6f630f8ddd2ad00aa78df635891e135e88747bfcb993e44",
@@ -338,10 +157,10 @@
     "third_party/minhook/src/trampoline.h": "53ed9934492320617a27bfd952ffe7f5b7a4a1d09963d4512447082fe7b727b4"
   },
   "live_validation": {
-    "updated_game_binary_supplied": false,
-    "updated_game_tracking_tested": false,
+    "user_screenshot_confirms_1_1_2_escape_menu_overlap": true,
+    "updated_layout_tested_in_game": false,
     "windows_runtime_available": false,
-    "scope": "Portable tests exercise synthetic PE/camera/UI fixtures, math, tracking inputs, settings and launch behavior. Windows binaries and tests were cross-compiled. The proprietary game, live Tobii/OpenTrack hardware and native menu appearance were not executed here."
+    "scope": "The targeted portable suite exercises actual entry-selection and deduplication helpers with the Settings, Leave Site and Open Dumps Folder sequence. Windows binaries were cross-compiled. The corrected layout was not executed in a live game here."
   },
   "package_checksum_location": "downloads/DirtTownTobii.zip.sha256 (external to the ZIP to avoid a circular checksum)"
 }

@@ -59,7 +59,7 @@ No frame work allocates matrix storage on the heap. Tracking, camera and matrix
 counters are atomic; the first successful projection and primary-view update are
 reported once through the existing asynchronous logger.
 
-## Runtime camera verification in 1.1.2
+## Runtime camera verification in 1.1.3
 
 The full Windows x64 Steam game no longer has to match the old complete-file
 SHA-256 before camera resolution is attempted. Game startup also occurs before
@@ -73,7 +73,7 @@ caller-to-renderer branches, the renderer-to-projection branch and the
 renderer-to-View-builder branch. Missing, ambiguous or mismatched code stops
 camera activation. There is no force-address path.
 
-Version 1.1.2 includes coherent camera profiles for Steam builds **27184849**
+Version 1.1.3 includes coherent camera profiles for Steam builds **27184849**
 and **27140130**. A profile supplies its function fingerprints, call operands
 and Sim layout together; mixed or ambiguous matches reject camera activation.
 For 27184849, the two caller operands are `Play1+0x258` and `Play2+0x293`

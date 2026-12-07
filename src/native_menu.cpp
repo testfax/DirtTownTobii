@@ -99,6 +99,7 @@ void* cursor_target{};
 WindowFlags original_window_flags{};
 const void* quit_return{};
 const void* escape_return{};
+bool escape_anchor_expected = false;
 const void* mouse_focus_return{};
 const void* primary_io{};
 std::uintptr_t game_text_begin = 0;
@@ -201,6 +202,7 @@ bool resolve_api(GameBuild build) {
     quit_return = reinterpret_cast<void*>(base + verified->quit_return_rva);
     escape_return = verified->escape_return_rva
         ? reinterpret_cast<void*>(base + verified->escape_return_rva) : nullptr;
+    escape_anchor_expected = verified->profile->escape_call.rva != 0;
     cursor_target = verified->window_flags_rva
         ? reinterpret_cast<void*>(base + verified->window_flags_rva) : nullptr;
     mouse_focus_return = verified->mouse_focus_return_rva
@@ -276,17 +278,18 @@ bool menu_button_detour(const char* label, int style, bool active,
                         float scale, const char* extra) {
     const auto caller = reinterpret_cast<std::uintptr_t>(DTT_UI_CALLER);
     const bool quit = caller == reinterpret_cast<std::uintptr_t>(quit_return);
-    // Preserve the shared Settings entry, restricting label-based recognition
-    // to this verified executable's code. The new build also has an exact ESC
-    // loop callsite: its dumps-folder row is an independently verified fallback.
-    const bool settings = caller >= game_text_begin && caller < game_text_end &&
+    const bool game_caller = caller >= game_text_begin && caller < game_text_end;
+    // Settings clicks still close our panel. Insertion is separate: the native
+    // ESC loop places later rows explicitly, so only its dumps row may append.
+    const bool settings = game_caller &&
         label && (std::strcmp(label, "settings") == 0 || std::strcmp(label, "Settings") == 0);
-    const bool escape = escape_return && caller == reinterpret_cast<std::uintptr_t>(escape_return) &&
-        label && native_ui::is_escape_entry_label(label);
+    const bool escape_slot = escape_return && caller == reinterpret_cast<std::uintptr_t>(escape_return);
     const bool pressed = original_button(label, style, active, scale, extra);
     if (!is_ready.load(std::memory_order_acquire) || drawing) return pressed;
     if (settings && pressed) is_open.store(false);
-    if ((settings || quit || escape) && !pressed) {
+    const auto anchor = native_ui::select_entry_anchor(label ? label : "", game_caller,
+        quit, escape_slot, escape_anchor_expected, escape_return != nullptr);
+    if (anchor != native_ui::EntryAnchor::None && !pressed) {
         try {
             const auto* io = static_cast<const unsigned char*>(api.get_io());
             std::array<std::int32_t, 4> frame_state{};

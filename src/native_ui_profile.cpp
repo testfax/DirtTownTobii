@@ -214,4 +214,15 @@ bool is_escape_entry_label(std::string_view label) noexcept {
     return false;
 }
 
+EntryAnchor select_entry_anchor(std::string_view label, bool game_caller,
+    bool quit_slot, bool escape_slot, bool escape_expected, bool escape_verified) noexcept {
+    if (!game_caller) return EntryAnchor::None;
+    if (escape_slot)
+        return escape_verified && is_escape_entry_label(label) ? EntryAnchor::Escape : EntryAnchor::None;
+    if (quit_slot) return EntryAnchor::Quit;
+    if ((!escape_expected || escape_verified) && (label == "settings" || label == "Settings"))
+        return EntryAnchor::Settings;
+    return EntryAnchor::None;
+}
+
 } // namespace dirt_town_tobii::native_ui

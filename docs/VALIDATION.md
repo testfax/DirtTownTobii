@@ -1,6 +1,39 @@
 # Build and validation record
 
-## Current release: 1.1.2
+## Current release: 1.1.3
+
+### Escape-menu placement fix
+
+The user's 1.1.2 screenshot shows Tobii overlapping **Leave Site**. The early
+Settings-row insertion claimed the per-frame/context deduplication slot before
+the final verified Escape row, and a later fixed-position native button occupied
+that space. Version 1.1.3 appends Tobii after **Open Dumps Folder** on build
+**27184849**, preserving the native button positions.
+
+Camera profiles, tracking logic, Steam launch/session behavior, settings and
+bindings are unchanged. Verification for this small change is limited to the
+targeted UI regression suite and a Windows build; the full 12-suite record
+below belongs to **1.1.2**, not a fresh 1.1.3 run.
+
+### 1.1.3 checks
+
+- The targeted native UI regression suite passed **129 checks**.
+- The Windows x64 syntax check passed with `-Wall -Wextra -Werror`.
+- The Windows x64 **EXE and DLL cross-build passed**, exit code **0**.
+- An independent read-only source review found no material issues.
+
+These checks do not constitute a fresh run of all 12 suites or execution of
+the Windows game. The versioned `BUILD_RECEIPT.json` records source/binary
+hashes and verification scope.
+
+### Live-test limits
+
+The screenshot confirms the earlier 1.1.2 overlap. Live post-fix Windows game
+and tracker testing was not available, so it does not establish corrected
+on-screen placement in 1.1.3.
+
+## Historical 1.1.2 validation
+
 
 Version 1.1.2 adds camera and native Tobii panel profiles for Steam build
 **27184849**, retaining **27140130**. Camera fingerprints, call operands and

@@ -62,6 +62,14 @@ std::optional<Resolved> resolve(GameBuild build, TextSection text) noexcept;
 // places its extra entry at the dumps-folder button, after the ordinary rows.
 bool is_escape_entry_label(std::string_view label) noexcept;
 
+enum class EntryAnchor { None, Settings, Quit, Escape };
+
+// All rows of the verified ESC loop share a caller. That slot must exclusively
+// use the dumps row. If an expected ESC anchor did not verify, generic Settings
+// insertion is disabled because it could belong to that same loop.
+EntryAnchor select_entry_anchor(std::string_view label, bool game_caller,
+    bool quit_slot, bool escape_slot, bool escape_expected, bool escape_verified) noexcept;
+
 // Settings, Quit and the ESC fallback can all be seen in a frame. Once a native
 // context is selected, never emit another entry in that frame or another context.
 class EntryDeduplicator {

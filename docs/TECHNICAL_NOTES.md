@@ -1,6 +1,6 @@
 # Implementation and compatibility
 
-## Steam launch integration in 1.1.2
+## Steam launch integration in 1.1.3
 
 The supported startup workflow is Steam's normal Play button or desktop game
 icon, with the quoted path to this launcher followed by `%command%` in the
@@ -85,7 +85,7 @@ camera reference below; it is an independently built desktop integration.
 
 ## Game and camera compatibility
 
-The target is the full Windows x64 Steam game, app **5275590**. Version 1.1.2
+The target is the full Windows x64 Steam game, app **5275590**. Version 1.1.3
 includes camera and native UI profiles for **27184849** and retains **27140130**.
 The game-first launch behavior introduced in 1.1.1 is unchanged: neither game
 creation nor camera resolution requires a whole-executable hash match.
@@ -127,7 +127,7 @@ does not elevate permissions, change autostart or modify controller configuratio
 
 ## Tracking input
 
-Version 1.1.2 retains two OpenTrack outputs selected automatically. The original supplied
+Version 1.1.3 retains two OpenTrack outputs selected automatically. The original supplied
 profile uses native Tobii input, which subscribes to Tobii's head-pose stream,
 and the documented 48-byte OpenTrack UDP output format:
 six little-endian IEEE-754 doubles, x/y/z centimetres then yaw/pitch/roll degrees.
@@ -193,14 +193,17 @@ unrecognized identity skips these hooks even when camera fingerprints validate.
 Camera updates and saved keyboard/joystick bindings remain available when the
 camera path initializes; edit the mod INI with the game closed if needed.
 
-On either verified profile, the Tobii entry attaches to the native Settings
-button in the main and in-session Escape menus. This uses the verified native
-button function and its Settings label, with the caller constrained to the
-verified game text section and a valid UI context. The verified main-menu Quit
-call remains a fallback. Build 27184849 also has an independently verified
-Escape-menu fallback at the dumps-folder row; failure of this optional check
-leaves the other entry points available. All three anchors share per-frame/
-context deduplication. The panel remains separate from Controls → CAMERA.
+On 27184849, the verified Escape-loop caller takes an exclusive path: only
+its final **Open Dumps Folder** row can append Tobii. Early Settings and Leave
+Site rows do not insert it or claim the per-frame/context deduplication slot.
+The game keeps its native button positions, and clicking Settings still closes
+the mod panel. Main-menu and 27140130 entry behavior is unchanged.
+
+If the expected 27184849 Escape anchor fails validation, generic Settings-row
+insertion is suppressed to avoid the same overlap. The verified main-menu Quit
+entry and configured hotkey remain available. Caller/text-section, UI-context
+and deduplication checks still apply. The panel remains separate from
+Controls → CAMERA.
 
 The optional cursor hook uses the selected profile's mouse-focus/grab signatures
 and cross-checks their branch target and SDL thunk. It clears the focus bit only

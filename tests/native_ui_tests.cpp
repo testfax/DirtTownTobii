@@ -140,6 +140,12 @@ void test_profile(GameBuild build) {
         resolved = ui::resolve(build, fixture.section());
         check(resolved && !resolved->escape_return_rva,
               "changed ESC call disables only its optional fallback");
+        check(ui::select_entry_anchor("Settings", true, false, false,
+                  resolved->profile->escape_call.rva != 0, resolved->escape_return_rva != 0) == ui::EntryAnchor::None,
+              "failed new-build ESC validation cannot fall back to unsafe Settings insertion");
+        check(ui::select_entry_anchor("quit", true, true, false,
+                  resolved->profile->escape_call.rva != 0, resolved->escape_return_rva != 0) == ui::EntryAnchor::Quit,
+              "verified main-menu Quit remains available when ESC validation fails");
         fixture.at(profile.escape_call.rva + 1) ^= 1;
     }
     resolved = ui::resolve(build, fixture.section());
@@ -165,6 +171,55 @@ void test_menu_entries() {
     check(!entries.claim(&other, 6) && !entries.claim(&primary, 5), "other contexts do not reset frame deduplication");
     check(entries.claim(&primary, 6), "primary context continues after rejected secondary context");
 }
+
+void test_anchor_selection() {
+    int context = 0;
+    // Regression: all these rows have the same native ESC caller. Claiming the
+    // frame at Settings used to place Tobii under the later Leave Site row and
+    // suppress the safe dumps-row insertion. Exercise selection and dedup as a
+    // single sequence, including a repeated dumps call in that same frame.
+    for (std::string_view settings : {"Settings", "settings"}) {
+        ui::EntryDeduplicator entries;
+        std::vector<std::string_view> inserted_after;
+        for (std::string_view label : {settings, std::string_view{"Leave Site"},
+                                      std::string_view{"Open Dumps Folder"}, std::string_view{"Open Dumps Folder"}}) {
+            const auto anchor = ui::select_entry_anchor(label, true, false, true, true, true);
+            if (anchor != ui::EntryAnchor::None && entries.claim(&context, 20))
+                inserted_after.push_back(label);
+        }
+        check(inserted_after.size() == 1 && inserted_after.front() == "Open Dumps Folder",
+              "ESC Settings then Leave Site leaves exactly one Tobii entry after Dumps");
+    }
+
+    // Main-menu Settings and Quit remain eligible outside the ESC loop. This
+    // also preserves the older profile's generic Settings entry when it has no
+    // dedicated ESC callsite, without letting both anchors emit in one frame.
+    for (GameBuild build : {GameBuild::Steam27140130, GameBuild::Steam27184849}) {
+        const bool expects_escape = ui::profile_for(build)->escape_call.rva != 0;
+        ui::EntryDeduplicator entries;
+        std::vector<std::string_view> inserted_after;
+        for (std::string_view label : {"Settings", "quit"}) {
+            const auto anchor = ui::select_entry_anchor(label, true, label == "quit", false,
+                                                        expects_escape, expects_escape);
+            if (anchor != ui::EntryAnchor::None && entries.claim(&context, 30))
+                inserted_after.push_back(label);
+        }
+        check(inserted_after.size() == 1 && inserted_after.front() == "Settings",
+              "old and new main menus preserve the single Settings entry before Quit");
+    }
+
+    ui::EntryDeduplicator entries;
+    for (std::string_view label : {"Settings", "Leave Site", "Open Dumps Folder"})
+        check(ui::select_entry_anchor(label, true, false, false, true, false) == ui::EntryAnchor::None,
+              "expected but missing ESC anchor does not claim any pause-menu row");
+    check(ui::select_entry_anchor("quit", true, true, false, true, false) == ui::EntryAnchor::Quit &&
+          entries.claim(&context, 40), "missing ESC anchor leaves the frame available for verified Quit");
+    check(ui::select_entry_anchor("Open Dumps Folder", true, false, false, true, true) == ui::EntryAnchor::None,
+          "dumps label outside the verified ESC caller cannot append an entry");
+    check(ui::select_entry_anchor("Settings", false, false, false, false, false) == ui::EntryAnchor::None &&
+          ui::select_entry_anchor("quit", false, true, false, true, true) == ui::EntryAnchor::None,
+          "callers outside verified game code cannot select a menu anchor");
+}
 } // namespace
 
 int main() {
@@ -178,6 +233,7 @@ int main() {
     test_profile(GameBuild::Steam27140130);
     test_profile(GameBuild::Steam27184849);
     test_menu_entries();
-    std::cout << "PASS: native UI profiles, code bounds/signatures, Render uniqueness, cursor call graph, ESC fallback and context dedup ("
+    test_anchor_selection();
+    std::cout << "PASS: native UI profiles, code bounds/signatures, Render uniqueness, cursor call graph, ESC row selection and context dedup ("
               << checks << " checks)\n";
 }
