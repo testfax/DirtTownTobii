@@ -4,9 +4,7 @@
 #include <tlhelp32.h>
 #include <shellapi.h>
 #include <commdlg.h>
-#include <bcrypt.h>
 #include <algorithm>
-#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -17,12 +15,12 @@
 #include <string>
 #include <vector>
 #include "launcher_options.hpp"
+#include "launcher_session.hpp"
 
 namespace fs = std::filesystem;
 namespace {
 constexpr wchar_t kExecutable[] = L"dirttown.exe";
 constexpr wchar_t kDll[] = L"DirtTownTobii.dll";
-constexpr char kSupportedSha256[] = "2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee";
 
 struct Handle {
     HANDLE value = nullptr;
@@ -217,28 +215,6 @@ std::optional<fs::path> browseGame() {
     return fs::path(selected);
 }
 
-std::string sha256(const fs::path& file) {
-    Handle input(CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
-    if (!input.valid()) throw std::runtime_error(winError("Opening the game executable"));
-    BCRYPT_ALG_HANDLE algorithm = nullptr;
-    BCRYPT_HASH_HANDLE hash = nullptr;
-    if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0) throw std::runtime_error("Windows SHA-256 initialization failed.");
-    struct Cleanup { BCRYPT_ALG_HANDLE& algorithm; BCRYPT_HASH_HANDLE& hash; ~Cleanup() { if (hash) BCryptDestroyHash(hash); if (algorithm) BCryptCloseAlgorithmProvider(algorithm, 0); } } cleanup{algorithm, hash};
-    if (BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0) < 0) throw std::runtime_error("Windows SHA-256 creation failed.");
-    std::array<UCHAR, 65536> block{};
-    DWORD count = 0;
-    while (true) {
-        if (!ReadFile(input.value, block.data(), static_cast<DWORD>(block.size()), &count, nullptr)) throw std::runtime_error(winError("Reading the game executable"));
-        if (!count) break;
-        if (BCryptHashData(hash, block.data(), count, 0) < 0) throw std::runtime_error("Windows SHA-256 update failed.");
-    }
-    std::array<UCHAR, 32> digest{};
-    if (BCryptFinishHash(hash, digest.data(), static_cast<ULONG>(digest.size()), 0) < 0) throw std::runtime_error("Windows SHA-256 finalization failed.");
-    std::ostringstream text;
-    for (const auto byte : digest) text << std::hex << std::setfill('0') << std::setw(2) << static_cast<unsigned>(byte);
-    return text.str();
-}
-
 std::vector<MODULEENTRY32W> modules(DWORD pid, bool allowInitializing = false) {
     HANDLE raw = INVALID_HANDLE_VALUE;
     for (int retry = 0; retry < 8; ++retry) {
@@ -407,7 +383,8 @@ int wmain(int argc, wchar_t** argv) {
             print(L"DirtTownTobii.exe [--game <dirttown.exe or folder>] [--attach] [--no-pause]");
             print(L"Steam Launch Options: \"<path to DirtTownTobii.exe>\" %command%");
             print(L"A positional dirttown.exe starts Steam mode; all following arguments go to the game.");
-            print(L"Supported game: Dirt Town full Steam build 27140130. Game settings are not edited.");
+            print(L"Dirt Town for Windows x64. Steam build changes do not block game startup.");
+            print(L"Camera compatibility is checked after the game starts. Game settings are not edited.");
             return 0;
         }
         SYSTEMTIME started{};
@@ -416,7 +393,7 @@ int wmain(int argc, wchar_t** argv) {
         timestamp << std::setfill(L'0') << started.wYear << L'-' << std::setw(2) << started.wMonth
                   << L'-' << std::setw(2) << started.wDay << L' ' << std::setw(2) << started.wHour
                   << L':' << std::setw(2) << started.wMinute << L':' << std::setw(2) << started.wSecond;
-        print(L"Dirt Town Tobii launcher 1.1.0 - " + timestamp.str());
+        print(L"Dirt Town Tobii launcher 1.1.1 - " + timestamp.str());
         print(steamCommand ? L"Launch mode: Steam game command." : L"Launch mode: standalone / attach.");
         const bool attachOnly = options.attachOnly;
         std::optional<fs::path> requested;
@@ -424,7 +401,6 @@ int wmain(int argc, wchar_t** argv) {
         if (steamCommand) requested = fs::path(options.gameCommand.front());
         if (requested) *requested = fs::absolute(*requested);
         const fs::path dll = ownDirectory / kDll;
-        if (!fs::is_regular_file(dll)) throw std::runtime_error("DirtTownTobii.dll is missing. Extract the whole ZIP before running the launcher.");
         if (requested && fs::is_directory(*requested)) *requested /= kExecutable;
         if (requested && (!fs::is_regular_file(*requested) || _wcsicmp(requested->filename().c_str(), kExecutable) != 0)) throw std::runtime_error("--game must select Dirt Town's dirttown.exe or its installation folder.");
         auto games = findGames(requested);
@@ -438,77 +414,81 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (!gamePath) throw std::runtime_error("Dirt Town could not be found. Start the game first, or use --game to select its executable.");
         if (_wcsicmp(gamePath->filename().c_str(), kExecutable) != 0) throw std::runtime_error("The selected file must be dirttown.exe.");
-        print(L"Checking game build...");
-        const auto digest = sha256(*gamePath);
-        if (digest != kSupportedSha256) {
-            print(L"Executable SHA-256: " + wide(digest));
-            throw std::runtime_error("This game executable does not match supported full Steam build 27140130. The mod was not loaded; this version needs an updated camera profile.");
-        }
-        print(L"Verified Dirt Town full Steam build 27140130.");
+        print(L"Game launch is independent of the Steam build number and executable hash.");
         Handle gameLifetime;
-        if (games.empty()) {
-            if (attachOnly) throw std::runtime_error("Dirt Town is not running. Start it, then run this launcher again.");
-            if (steamCommand) {
-                print(L"Starting Steam's supplied game executable directly...");
-                print(L"Game executable: " + gamePath->wstring());
-                print(L"Game working directory: " + launchDirectory.wstring());
-                std::wstring commandLine = launch::windowsCommandLine(options.gameCommand);
-                STARTUPINFOW startup{};
-                startup.cb = sizeof(startup);
-                PROCESS_INFORMATION child{};
-                // No shell, environment overrides, or Steam URI here. The
-                // explicit application name also avoids path ambiguity.
-                // CREATE_NO_WINDOW is ignored for GUI games; console games do
-                // not inherit this launcher console's close events.
-                if (!CreateProcessW(gamePath->c_str(), commandLine.data(), nullptr, nullptr,
-                        FALSE, CREATE_NO_WINDOW, nullptr, launchDirectory.c_str(), &startup, &child)) {
-                    throw std::runtime_error(winError("Starting Steam's game executable"));
+        code = launch::runSession([&] {
+            if (games.empty()) {
+                if (attachOnly) throw std::runtime_error("Dirt Town is not running. Start it, then run this launcher again.");
+                if (steamCommand) {
+                    print(L"Starting Steam's supplied game executable directly...");
+                    print(L"Game executable: " + gamePath->wstring());
+                    print(L"Game working directory: " + launchDirectory.wstring());
+                    std::wstring commandLine = launch::windowsCommandLine(options.gameCommand);
+                    STARTUPINFOW startup{};
+                    startup.cb = sizeof(startup);
+                    PROCESS_INFORMATION child{};
+                    // No shell, environment overrides, or Steam URI here. The
+                    // explicit application name also avoids path ambiguity.
+                    // CREATE_NO_WINDOW is ignored for GUI games; console games do
+                    // not inherit this launcher console's close events.
+                    if (!CreateProcessW(gamePath->c_str(), commandLine.data(), nullptr, nullptr,
+                            FALSE, CREATE_NO_WINDOW, nullptr, launchDirectory.c_str(), &startup, &child)) {
+                        throw std::runtime_error(winError("Starting Steam's game executable"));
+                    }
+                    gameLifetime.value = child.hProcess;
+                    CloseHandle(child.hThread);
+                    games.push_back({child.dwProcessId, *gamePath});
+                } else {
+                    print(L"Starting Dirt Town through Steam...");
+                    const auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"steam://rungameid/5275590", nullptr, nullptr, SW_SHOWNORMAL));
+                    if (result <= 32) throw std::runtime_error("Steam could not start the game. Open Dirt Town in Steam, then run this launcher again.");
+                    const ULONGLONG deadline = GetTickCount64() + 120000;
+                    while (games.empty() && GetTickCount64() < deadline) { Sleep(500); games = findGames(gamePath); }
+                    if (games.empty()) throw std::runtime_error("Dirt Town did not start within two minutes. Start it manually, then run this launcher again.");
+                    if (games.size() != 1) throw std::runtime_error("More than one matching game process is running.");
                 }
-                gameLifetime.value = child.hProcess;
-                CloseHandle(child.hThread);
-                games.push_back({child.dwProcessId, *gamePath});
-            } else {
-                print(L"Starting Dirt Town through Steam...");
-                const auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"steam://rungameid/5275590", nullptr, nullptr, SW_SHOWNORMAL));
-                if (result <= 32) throw std::runtime_error("Steam could not start the game. Open Dirt Town in Steam, then run this launcher again.");
-                const ULONGLONG deadline = GetTickCount64() + 120000;
-                while (games.empty() && GetTickCount64() < deadline) { Sleep(500); games = findGames(gamePath); }
-                if (games.empty()) throw std::runtime_error("Dirt Town did not start within two minutes. Start it manually, then run this launcher again.");
-                if (games.size() != 1) throw std::runtime_error("More than one matching game process is running.");
             }
-        }
-        const auto game = games.front();
-        if (!gameLifetime.valid()) gameLifetime.value = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, game.pid);
-        if (!gameLifetime.valid()) throw std::runtime_error(winError("Opening the game startup handle"));
-        {
-            InjectionLock startupLock(game.pid);
-            waitForLoader(game, gameLifetime.value);
-            if (alreadyLoaded(game.pid, dll)) {
-                print(L"This copy of the mod is already loaded. Read DirtTownTobii.log for tracking status.");
-            } else {
-                print(L"Loading the camera mod...");
-                inject(game, dll);
-                print(L"Camera hook initialized. Tracking will move the view when valid tracking data arrives.");
+            const auto game = games.front();
+            if (!gameLifetime.valid()) gameLifetime.value = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, game.pid);
+            if (!gameLifetime.valid()) throw std::runtime_error(winError("Opening the game startup handle"));
+        }, [&] {
+            const auto game = games.front();
+            if (!fs::is_regular_file(dll)) throw std::runtime_error("DirtTownTobii.dll is missing. Extract the whole ZIP to enable tracking.");
+            {
+                InjectionLock startupLock(game.pid);
+                waitForLoader(game, gameLifetime.value);
+                if (alreadyLoaded(game.pid, dll)) {
+                    print(L"This copy of the mod is already loaded. Read DirtTownTobii.log for tracking status.");
+                } else {
+                    print(L"Loading the camera mod...");
+                    inject(game, dll);
+                    print(L"Camera hook initialized. Tracking will move the view when valid tracking data arrives.");
+                }
             }
-        }
-        if (!steamCommand) print(L"You can close this launcher. The mod stays loaded until Dirt Town exits.");
-        if (controlsReady(game.pid)) {
-            print(L"Controls panel initialized. Press Esc and click tobii beside Settings, or press Ctrl+F8.");
-            print(L"Default actions: F9 = re-center, F10 = tracking toggle. Rebind them in Tobii controls.");
-        } else {
-            print(L"The controls panel was not confirmed. Read DirtTownTobii.log for details.");
-            print(L"If an older mod was already loaded, close Dirt Town and run this launcher again.");
-        }
-        if (steamCommand) {
-            print(L"Dirt Town is running. This launcher will close automatically when the game exits.");
-            if (ownConsole) ShowWindow(GetConsoleWindow(), SW_SHOWMINNOACTIVE);
-            if (WaitForSingleObject(gameLifetime.value, INFINITE) != WAIT_OBJECT_0)
-                throw std::runtime_error(winError("Waiting for Dirt Town to exit"));
-            DWORD gameExitCode = 0;
-            if (!GetExitCodeProcess(gameLifetime.value, &gameExitCode)) throw std::runtime_error(winError("Reading the game exit code"));
-            print(L"Dirt Town exited (code " + std::to_wstring(gameExitCode) + L").");
-            code = static_cast<int>(gameExitCode);
-        } else code = 0;
+            if (controlsReady(game.pid)) {
+                print(L"Controls panel initialized. Press Esc and click tobii beside Settings, or press Ctrl+F8.");
+                print(L"Default actions: F9 = re-center, F10 = tracking toggle. Rebind them in Tobii controls.");
+            } else {
+                print(L"The controls panel was not confirmed. Read DirtTownTobii.log for details.");
+                print(L"An updated game may need a new optional UI profile. Existing bindings and INI settings are used when camera tracking is active.");
+            }
+        }, [&](bool modInitialized) {
+            if (steamCommand) {
+                print(L"Dirt Town is running. This launcher will close automatically when the game exits.");
+                if (ownConsole) ShowWindow(GetConsoleWindow(), SW_SHOWMINNOACTIVE);
+                if (WaitForSingleObject(gameLifetime.value, INFINITE) != WAIT_OBJECT_0)
+                    throw std::runtime_error(winError("Waiting for Dirt Town to exit"));
+                DWORD gameExitCode = 0;
+                if (!GetExitCodeProcess(gameLifetime.value, &gameExitCode)) throw std::runtime_error(winError("Reading the game exit code"));
+                print(L"Dirt Town exited (code " + std::to_wstring(gameExitCode) + L").");
+                return static_cast<int>(gameExitCode);
+            }
+            if (modInitialized) print(L"You can close this launcher. The mod stays loaded until Dirt Town exits.");
+            return modInitialized ? 0 : 1;
+        }, [&](const char* reason) {
+            print(L"TRACKING UNAVAILABLE: " + wide(reason));
+            print(L"Dirt Town will continue running. Read DirtTownTobii.log and DirtTownTobii-launcher.log for details.");
+        });
     } catch (const std::exception& error) {
         const std::wstring message = L"ERROR: " + wide(error.what());
         print(message);

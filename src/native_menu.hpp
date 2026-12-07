@@ -29,8 +29,9 @@ using MenuDrawCallback = void (*)(void* context, NativeMenuUi& ui);
 using MenuFrameCallback = void (*)(void* context, double now_seconds,
                                   double dt_seconds, bool foreground, bool panel_open);
 
-// Call only after install_camera_hook succeeds: that validates the executable's
-// complete SHA-256. This adapter additionally verifies all its UI signatures.
+// Call only after install_camera_hook succeeds. This fixed-RVA adapter also
+// requires known_native_ui_profile() and verifies its individual UI signatures;
+// an unknown UI profile leaves the independently verified camera hooks active.
 // Installs a native themed panel and a "tobii" button beside native Settings,
 // including the in-session Escape menu. Main-menu Quit remains a fallback
 // anchor; per-frame/context deduplication keeps a single entry.
