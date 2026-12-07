@@ -1,6 +1,6 @@
 # Implementation and compatibility
 
-## Steam launch integration in 1.1.0
+## Steam launch integration in 1.1.1
 
 The supported startup workflow is Steam's normal Play button or desktop game
 icon, with the quoted path to this launcher followed by `%command%` in the
@@ -10,14 +10,25 @@ game's Launch Options. See the README for installation steps.
 between launcher switches and game arguments. It forwards all subsequent
 argument values with Windows CRT quoting, including empty values, quotes and
 trailing backslashes. This preserves parsed values, not raw command formatting.
-The executable still passes the original filename and SHA-256 validation.
+The supplied executable still has to be an existing `dirttown.exe` path. The
+old whole-file SHA-256 gate is no longer a prerequisite for creating the game
+process.
 
 The Steam branch calls `CreateProcessW` directly with the explicit game path,
 a writable command line, the inherited environment and the captured Steam
 working directory. It never changes the directory to the mod folder or calls
 the Steam game URI. The EXE, DLL, mod INI and logs resolve beside the mod files.
 This preserves the game's normal launch context while keeping each separately
-extracted mod copy's configuration independent.
+extracted mod copy's configuration independent. Game creation occurs before
+checking the optional tracking DLL or attempting mod initialization.
+
+A missing DLL, injection/loading failure, rejected camera profile or other
+optional mod-startup failure is logged as tracking unavailable. It does not
+terminate the already running game, display a blocking mod-error popup, or
+replace the game's exit code with a mod error. The Steam wrapper continues
+waiting for the game and returns the game's exit code. An invalid executable
+path or an actual CreateProcess failure is a game-launch failure, not this
+optional-tracking fallback.
 
 A bounded loader-readiness check handles startup before Windows' loader modules
 are visible. A per-game named mutex serializes the already-loaded check and
@@ -26,7 +37,8 @@ The mutex is released before waiting for the game's lifetime. A DLL that was
 already present is not treated as fresh proof that its camera hook initialized;
 the launcher directs the user to the DLL log for its status.
 
-Steam mode minimizes a newly created launcher console after startup and retains
+Steam mode minimizes its newly created launcher console after the optional
+tracking attempt, including when tracking is unavailable, and retains
 the game process handle until exit. It does not pause for Enter after the game
 ends. `CREATE_NO_WINDOW` prevents a console-subsystem game from sharing the
 launcher's console; Windows ignores this flag for GUI-subsystem games.
@@ -42,11 +54,12 @@ referenced mod folder; otherwise Steam will still invoke that configured copy.
 The camera integration uses four hooks: the native world-rendering function,
 projection function, vertex uniform upload and fragment uniform upload. The
 world-rendering hook checks the return address against two verified gameplay
-rendering call sites, reads the supported build's camera mode and occupied-vehicle
+rendering call sites, reads the camera profile's camera mode and occupied-vehicle
 state, and applies a head offset to a 56-byte local copy of the renderer's camera
 argument. The renderer is called exactly once. The stored game camera and game
 inputs are not written. The filter and camera composition are independent of
-accumulated frame count. Native-menu hooks are separate and unchanged.
+accumulated frame count. Native-menu hooks are separate and remain gated by
+the original known executable profile.
 
 Offsets are composed in the native camera's local basis. Source translation is
 in centimetres and converted to metres; angles are degrees and converted to the
@@ -70,27 +83,45 @@ OpenXR object. It does not load any VR runtime or any other game mod. Native
 function fingerprint research was adapted under its MIT license from the public
 camera reference below; it is an independently built desktop integration.
 
-## Supported executable
+## Game and camera compatibility
 
-- App: Dirt Town, full Steam app **5275590**.
-- Build: **27140130**.
-- SHA-256: `2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee`.
-- Verified layout evidence: camera mode `Sim+0x33EE0`, active vehicle index
-  `Sim+0x1506C`, player mode `Sim+0x15070`; cab mode is `1`, seated player mode is `2`.
-- The implementation also validates normalized SHA-256 fingerprints of the
-  renderer, projection function, both uniform upload functions and two gameplay
-  callers, and checks their call relationships. Matching a filename alone is
-  insufficient.
+The target is the full Windows x64 Steam game, app **5275590**. Version 1.1.1
+removes two complete-executable hash gates: one before game creation in the
+launcher and one before camera resolution in the DLL. A file changing after a
+Steam update is no longer, by itself, a reason to block game startup or reject
+the camera path.
 
-Future game builds deliberately remain disabled until their camera interface is
-validated. The game executable is read for verification and is never modified on
-disk. The launcher loads only this DLL into the selected, matching Dirt Town
-process and waits for a positive initialization event. It does not elevate
-permissions, change autostart, or modify system controller configuration.
+The runtime camera resolver still validates PE structure and executable
+sections, normalized/masked SHA-256 fingerprints of camera-related functions,
+and the required caller-to-renderer, renderer-to-projection and
+renderer-to-View-builder relationships. Missing, ambiguous or mismatched code
+rejects camera activation. This is guarded compatibility with the existing
+camera profile, not blind use of old addresses on any executable.
+
+The profile's layout evidence originates from full Steam build **27140130**:
+
+- Original executable SHA-256:
+  `2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee`.
+- Camera mode `Sim+0x33EE0`, active vehicle index `Sim+0x1506C`, player mode
+  `Sim+0x15070`; cab mode is `1`, seated player mode is `2`.
+- Runtime reads and camera/renderer size and value checks retain their existing
+  bounds. The existing native layouts have not been proven on an arbitrary
+  updated binary merely by removing the whole-file hash check.
+
+The original file hash remains relevant to the optional fixed-RVA native UI
+profile. Unknown executable profiles skip the native menu/cursor integration;
+they may use validated camera tracking and their saved bindings without that UI.
+No copy of the user's updated game binary was supplied for this release, so its
+specific camera compatibility and on-screen behavior remain unverified.
+
+The game executable is read for verification and is never modified on disk.
+The launcher attempts to load only the adjacent mod DLL into the selected Dirt
+Town process. Optional tracking failure leaves the game running. The launcher
+does not elevate permissions, change autostart or modify controller configuration.
 
 ## Tracking input
 
-Version 1.1.0 accepts two OpenTrack outputs automatically. The original supplied
+Version 1.1.1 retains two OpenTrack outputs selected automatically. The original supplied
 profile uses native Tobii input, which subscribes to Tobii's head-pose stream,
 and the documented 48-byte OpenTrack UDP output format:
 six little-endian IEEE-754 doubles, x/y/z centimetres then yaw/pitch/roll degrees.
@@ -142,16 +173,21 @@ and applies it in the desktop renderer. The existing centering, jitter filter,
 smoothing, timeout return and tracking toggle cover all three rotation axes.
 
 This build provides head look, including roll. It does not provide independent
-gaze, gaze selection, or modified game aiming/interaction rays. The new roll path
-still requires a live Windows game/Tobii test; source-level and automated checks
-alone do not establish its behavior on the user's hardware.
+gaze, gaze selection, or modified game aiming/interaction rays. Source-level and
+automated checks do not establish live camera/roll behavior on an updated game
+binary that has not been supplied or tested.
 
-## Live controls and input bindings (0.2.3)
+## Optional native controls and saved input bindings
 
-The panel uses the game's native UI functions from the exact full-build SDK
-profile. It verifies 23 UI entry points, the main-menu Quit call branch, and the
-unique ImGui Render signature after the complete executable hash passes. The
-Tobii entry is attached to the native Settings button shared by the main and
+The panel uses fixed-RVA native UI functions from the original full-build SDK
+profile. This optional integration still requires the known original executable
+identity, then verifies 23 UI entry points, the main-menu Quit call branch and
+the unique ImGui Render signature. An unknown executable profile skips these
+UI hooks even when its camera fingerprints validate. Camera updates and saved
+keyboard/joystick bindings remain available independently when the camera path
+initializes; settings can be edited in the mod INI with the game closed.
+
+On the known profile, the Tobii entry attaches to the native Settings button in the main and
 in-session Escape menus. This uses the verified native button function and its
 Settings label, with the caller constrained to the verified game text section
 and a valid UI context; no unverified pause-menu RVA is introduced. Entry
@@ -163,8 +199,9 @@ The optional cursor hook uses the SDK's two unique mouse-focus/grab signatures
 and cross-checks their branch target and SDL thunk. It clears the focus bit only
 at the exact gameplay mouse-mode call site while this panel is open. The game
 then performs its own relative-mouse switch. Other window-flag callers and
-controller input remain unchanged. If these extra checks fail, open the panel
-from the Esc menu instead.
+controller input remain unchanged. If only the cursor checks fail while the
+native UI itself is verified, open Esc before using the panel. On an unknown
+UI profile, the whole native panel is disabled rather than using those addresses.
 
 Head control names and documented purposes follow Tobii's Star Citizen guide.
 Numeric ranges and the filtering formulas are this mod's implementation; CIG's

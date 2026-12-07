@@ -1,9 +1,9 @@
-# Tracking setup — Dirt Town Tobii 1.1.0
+# Tracking setup — Dirt Town Tobii 1.1.1
 
-**Keep an already working OpenTrack profile.** Version 1.1.0 accepts both
+**Keep an already working OpenTrack profile.** Version 1.1.1 accepts both
 OpenTrack UDP and **FreeTrack 2.0 Enhanced** output. Start tracking, then launch
 Dirt Town through its normal Steam Play button or Steam desktop icon using the
-[1.1.0 Steam Launch Options setup](../README.md#install-and-launch-through-steam).
+[1.1.1 Steam Launch Options setup](../README.md#install-and-launch-through-steam).
 
 | Connection | Tracking software | OpenTrack Input | OpenTrack Output |
 |---|---|---|---|
@@ -90,7 +90,7 @@ For an already tuned Game Hub profile:
 - Adjust one application's sensitivity or filtering at a time. The mod's
   camera limits and toggle/recenter controls still apply.
 
-These are optional tuning choices, not automatic changes made by 1.1.0.
+These are optional tuning choices, not automatic changes made by 1.1.1.
 
 ## Automatic source selection
 
@@ -101,7 +101,8 @@ If the selected source stops updating for the configured timeout, normally
 **400 ms**, a live alternate source can take over. The mod recalibrates neutral
 when sources change, with normal smoothing.
 
-The panel and DLL log identify **UDP** or **FreeTrack** as the current source.
+The DLL log identifies **UDP** or **FreeTrack** as the current source. The
+panel shows it too when the original native UI profile is available.
 For an intentional switch, stop the current OpenTrack output and start the
 other profile. Use one active output during normal play.
 
@@ -121,13 +122,18 @@ condition in the tracking software or toggle the mod off with **F10**.
 
 ## Camera controls and bindings
 
-Press **Esc → Tobii**, beside **Settings**, or **Ctrl+F8**. The main menu has
-the same entry. If mouse capture prevents using the panel, open Esc first.
-Default actions are **F9** to recenter and **F10** to toggle; **Head Tracking
-(Hold)** starts unbound. Bindings can use keyboard chords, extra mouse buttons,
-joystick buttons or hats.
+When the original native UI profile is verified, press **Esc → Tobii**, beside
+**Settings**, or **Ctrl+F8**. The main menu has the same entry. If mouse capture
+prevents using the panel, open Esc first.
 
-The panel controls yaw, pitch, roll, center stabilization, jitter reduction,
+On another game build, this native UI is disabled. If the camera code validates,
+camera tracking and existing saved bindings remain available. **F9** is the
+default recenter key and **F10** toggles tracking; **Head Tracking (Hold)** starts
+unbound. Saved bindings can use keyboard chords, extra mouse buttons, joystick
+buttons or hats. Close Dirt Town before editing its INI to change those settings
+when the panel is unavailable.
+
+Where available, the panel controls yaw, pitch, roll, center stabilization, jitter reduction,
 auto-center, leaning, input scale and position dead zones. For the full defaults
 table and binding instructions, see
 [the README controls reference](../README.md#in-game-controls).
@@ -138,8 +144,10 @@ to zero disables head tilt. Roll uses the same stabilization, smoothing and
 recenter action as yaw and pitch. Recenter upright to establish neutral head
 tilt; this does not reset the game's native look direction to vehicle forward.
 
-Settings save to the **root mod INI in the release folder**, not to the
-OpenTrack profile. Wait for the panel's **Saved** status before exiting.
+Settings belong to the **root mod INI in the release folder**, not the
+OpenTrack profile. With the panel, wait for its **Saved** status before exiting.
+Without the panel, edit this INI only while Dirt Town is closed and relaunch
+to load the changes.
 `defaults_revision=1` continues to prevent repeated default resets. A copied
 revision-1 INI retains its values; the existing earlier migration and backup
 behavior is unchanged.
@@ -196,7 +204,14 @@ The profiles and receiver implementation were checked against
 - [UDP output](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/proto-udp/ftnoir_protocol_ftn.cpp) and [protocol](https://github.com/opentrack/opentrack/wiki/UDP-Protocol)
 - [Tracker 6 game support](https://help.tobii.com/hc/en-us/articles/53614743776145-Which-games-work-with-Tobii-Tracker-6)
 
-The testing user confirmed the Steam startup workflow on December 6, 2026.
-This is not a report of testing every tracker model or Game Hub configuration.
-Protocol and integration tests cover receiver behavior; the detailed record
-and remaining live-test limits are in [Validation](VALIDATION.md).
+The testing user confirmed the 1.1.0 Steam startup workflow on December 6, 2026,
+before the reported Steam game update. Version 1.1.1 starts the game before
+optional tracking checks and leaves it running if tracking cannot initialize.
+It removes the whole-executable hash requirement from the camera path while
+retaining PE, function-fingerprint and call-relationship validation.
+
+No updated game executable was supplied here. Those guards do not establish
+that every future update or every tracker/Game Hub configuration will work.
+The native settings UI remains limited to the original known profile; camera
+tracking may work without it. Current and historical test scope is recorded in
+[Validation](VALIDATION.md).

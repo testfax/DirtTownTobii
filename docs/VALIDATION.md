@@ -1,6 +1,81 @@
 # Build and validation record
 
-## Current release: 1.1.0 — 2026-12-06
+## Current release: 1.1.1
+
+### Game startup and optional tracking
+
+The launcher starts Steam's supplied game command before checking the adjacent
+tracking DLL or attempting mod initialization. If the DLL is missing, loading
+fails or the camera resolver rejects the game, the failure is logged as tracking
+unavailable. The game remains running without a blocking mod-error popup, and
+the wrapper retains its game-lifetime wait and the game's exit code.
+
+The old whole-executable SHA-256 gates are removed from launcher startup and
+camera loading. Runtime PE checks, masked camera-function fingerprints and
+required call relationships remain prerequisites for camera activation.
+
+The native UI still requires its original known executable profile because it
+uses fixed RVAs. Another profile can use camera tracking and saved bindings
+when camera validation succeeds, with the native panel disabled. Its settings
+can be edited in the mod INI while the game is closed.
+
+### 1.1.1 automated verification
+
+All **11 native test suites** executed on Linux and passed:
+
+| Native suite | Result |
+|---|---|
+| Tracking | 368 checks passed |
+| UDP-to-camera integration | 294 checks passed |
+| Combined tracking input | 68 checks passed |
+| FreeTrack | 118 checks passed |
+| Settings | 235 checks passed |
+| Hotkeys | 53 checks passed |
+| Tracking clock | 38 checks passed |
+| Asynchronous input | 44 checks passed |
+| Camera/resolver | Passed; compatibility and no-drift cases below |
+| Launcher options/quoting | 82 checks passed |
+| Launcher session | 17 checks passed |
+
+The camera/resolver suite passed cases with altered PE timestamps, unrelated
+byte changes and relocated verified functions, together with the existing
+negative cases and 10,000-frame no-drift coverage. These checks verify resolver
+behavior under those changes; they do not substitute for testing the user's
+updated game executable.
+
+The portable launcher-session suite covers game-start ordering, optional mod
+failures, diagnostic failure, retaining the game-lifetime wait and returning
+the game's exit code. These are session-logic tests, not execution of the
+Windows process/injection APIs.
+
+The **Windows x64 EXE, DLL and all 11 Windows test executables compiled
+successfully** with build exit code 0. Import inspection found only system
+imports, with no external compiler runtime dependency. The Windows test
+executables were **compiled, not run**: this environment has neither Windows
+nor Wine. Live Windows/game/tracker behavior therefore remains outside these
+automated results.
+
+### Evidence and limits
+
+No copy of the user's updated game executable was supplied. This change is not
+an assertion that its camera code passes, that the updated game was run here,
+or that every future update is compatible. The user-confirmed Steam workflow
+below belongs to **1.1.0**, before the reported game update.
+
+The release receipt, `BUILD_RECEIPT.json`, identifies the source/binary hashes
+and the tests executed for its stated version. Only results explicitly marked
+**1.1.1** establish this release's automated verification; all result counts
+under historical headings below apply to those older versions. The ZIP's
+checksum is in its accompanying `.sha256` file.
+
+The relevant checks cover launching independently of optional tracking,
+retained process/exit handling, rejection of incompatible camera fingerprints
+and call relationships, original-profile UI gating, and existing input/camera
+behavior. Source and portable test results cannot replace a live test against
+an updated proprietary game executable. Windows-only API execution and actual
+tracking on that updated game must be reported separately when performed.
+
+## Historical 1.1.0 validation — 2026-12-06
 
 ### User-confirmed Steam startup
 
@@ -19,11 +94,9 @@ system. It does not establish every tracker, vehicle, Steam Overlay or Cloud
 combination. This build environment did not run the Windows-only API tests or
 the physical game/tracker session.
 
-### Release verification
+### 1.1.0 release verification
 
-Current build results and exact source/binary hashes are recorded in
-`BUILD_RECEIPT.json`. The ZIP's checksum is in its accompanying `.sha256` file.
-The release build includes ten test suites, including the
+The 1.1.0 build included ten test suites, including the
 new launcher parser/quoting suite and the existing receiver/camera tests. Native
 suites execute on Linux; Windows-specific cases are cross-compiled only.
 
@@ -39,10 +112,9 @@ embedded quotes, trailing backslashes, invalid option combinations and Windows'
 command-line length limit. Windows builds also include CommandLineToArgvW
 round-trip cases.
 
-The package is checked for ZIP integrity, root-level EXE/DLL/INI and per-file
-SHA-256 hashes. Current startup instructions consistently use Steam Launch
-Options; old replacement/CMD/manual-launch instructions are not the current
-installation workflow.
+The 1.1.0 package was checked for ZIP integrity, root-level EXE/DLL/INI and
+per-file SHA-256 hashes. Use the current README/START-HERE Steam instructions
+for installation; these historical checks do not change the current workflow.
 
 ## Historical 0.2.4 validation
 
@@ -204,11 +276,11 @@ The packaging cleanup keeps the exact tested 0.2.3 EXE/DLL bytes. Archive
 structure, setup-script relative paths and each manifest hash are verified;
 gameplay tests are not repeated for this layout-only change.
 
-The loader continues to require the exact executable hash for full Steam build
-**27140130**. Camera verification now also checks both uniform upload functions
-and the View builder, including the renderer's branch to it. The optional native
-menu performs its own verification. Missing optional UI support leaves the
-camera and keyboard path available, with the reason recorded in the log.
+In 0.2.3, the loader required the exact executable hash for full Steam build
+**27140130**. That whole-file gate was later removed from the launcher and
+camera path in **1.1.1**. Camera verification still checks both uniform upload
+functions and the View builder, including the renderer's branch to it. The
+optional native menu retains its separate known-profile verification.
 
 ### Live validation boundary
 
