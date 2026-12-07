@@ -393,7 +393,7 @@ int wmain(int argc, wchar_t** argv) {
         timestamp << std::setfill(L'0') << started.wYear << L'-' << std::setw(2) << started.wMonth
                   << L'-' << std::setw(2) << started.wDay << L' ' << std::setw(2) << started.wHour
                   << L':' << std::setw(2) << started.wMinute << L':' << std::setw(2) << started.wSecond;
-        print(L"Dirt Town Tobii launcher 1.1.1 - " + timestamp.str());
+        print(L"Dirt Town Tobii launcher 1.1.2 - " + timestamp.str());
         print(steamCommand ? L"Launch mode: Steam game command." : L"Launch mode: standalone / attach.");
         const bool attachOnly = options.attachOnly;
         std::optional<fs::path> requested;

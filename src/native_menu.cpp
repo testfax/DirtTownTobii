@@ -1,11 +1,12 @@
 // Native UI ABI, signatures and styling adapted from the MIT-licensed
-// DirtTown-ModLoader, commit 49344c4e64e2dc19a3f05d0e90328f35616d67ed.
+// DirtTown-ModLoader, commit 2b103dc8e26f9a209c84fc4f4c4b103bef62deaf.
 // See licenses/DirtTown-ModLoader-MIT.txt. No ModLoader runtime is required.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <MinHook.h>
 #include "native_menu.hpp"
+#include "native_ui_profile.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,7 +14,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -98,6 +98,7 @@ void* button_target{};
 void* cursor_target{};
 WindowFlags original_window_flags{};
 const void* quit_return{};
+const void* escape_return{};
 const void* mouse_focus_return{};
 const void* primary_io{};
 std::uintptr_t game_text_begin = 0;
@@ -132,22 +133,9 @@ bool foreground() noexcept {
     return pid == GetCurrentProcessId();
 }
 
-// These fixed RVAs/prologues belong to the known native UI profile only.
-// install_native_menu must check known_native_ui_profile() before resolving
-// them. ReadProcessMemory guards verification; targets must be inside .text.
-template<class T, std::size_t N>
-bool resolve(T& result, std::uintptr_t base, std::uint32_t text_start,
-             std::uint32_t text_size, std::uint32_t rva,
-             const std::array<unsigned char, N>& signature) {
-    if (rva < text_start || N > text_size || rva - text_start > text_size - N) return false;
-    std::array<unsigned char, N> actual{};
-    if (!readable(reinterpret_cast<void*>(base + rva), actual.data(), N) ||
-        actual != signature) return false;
-    result = reinterpret_cast<T>(base + rva);
-    return true;
-}
-
-bool resolve_api() {
+// The exact executable identity selects one complete UI profile. PE checks and
+// a ReadProcessMemory snapshot protect validation before any pointer is used.
+bool resolve_api(GameBuild build) {
     const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     IMAGE_DOS_HEADER dos{};
     IMAGE_NT_HEADERS64 nt{};
@@ -174,107 +162,51 @@ bool resolve_api() {
         text_size = section.Misc.VirtualSize;
     }
     if (text_size < 64) return false;
-    game_text_begin = base + text_start;
-    game_text_end = game_text_begin + text_size;
-
-#define UI_RESOLVE(member, rva, ...) \
-    if (!resolve(api.member, base, text_start, text_size, rva, \
-                 std::to_array<unsigned char>({__VA_ARGS__}))) return false
-    UI_RESOLVE(button, 0x01296150, 0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54);
-    UI_RESOLVE(same_line, 0x0176E9C0, 0x48,0x8B,0x15,0x21,0x53,0xFB,0x00,0x48);
-    UI_RESOLVE(get_io, 0x017659E0, 0x48,0x8B,0x05,0x01,0xE3,0xFB,0x00,0x48,0x83,0xC0,0x30,0xC3);
-    UI_RESOLVE(next_pos, 0x01769450, 0x48,0x8B,0x05,0x91,0xA8,0xFB,0x00,0x48,0x8B,0x09);
-    UI_RESOLVE(next_size, 0x01769490, 0x48,0x8B,0x05,0x51,0xA8,0xFB,0x00,0x48,0x8B,0x09);
-    UI_RESOLVE(begin, 0x01790410, 0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54);
-    UI_RESOLVE(end, 0x0179CD30, 0x57,0x56,0x53,0x48,0x83,0xEC,0x30,0x48);
-    UI_RESOLVE(begin_child, 0x0179FF50, 0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83);
-    UI_RESOLVE(end_child, 0x0179D1C0, 0x57,0x56,0x53,0x48,0x81,0xEC,0xA0,0x00);
-    UI_RESOLVE(frame_begin, 0x012941B0, 0x53,0x48,0x83,0xEC,0x20,0x83,0x05,0x04);
-    UI_RESOLVE(frame_end, 0x01295080, 0x48,0x83,0xEC,0x28,0x80,0x39,0x00,0xC6);
-    UI_RESOLVE(theme, 0x01292660, 0x8B,0x05,0x5A,0xE2,0x26,0x01,0x85,0xC0);
-    UI_RESOLVE(header, 0x0126B890, 0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57);
-    UI_RESOLVE(close, 0x01296BA0, 0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54);
-    UI_RESOLVE(measure, 0x0126B5F0, 0x53,0x48,0x83,0xEC,0x50,0x48,0x89,0xD3);
-    UI_RESOLVE(text, 0x0126B6E0, 0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83);
-    UI_RESOLVE(draw_list, 0x01769650, 0x48,0x8B,0x05,0x91,0xA6,0xFB,0x00,0x48);
-    UI_RESOLVE(font_size, 0x017696B0, 0x48,0x8B,0x05,0x31,0xA6,0xFB,0x00,0xF3);
-    UI_RESOLVE(cursor, 0x0176EA90, 0x48,0x8B,0x05,0x51,0x52,0xFB,0x00,0x48);
-    UI_RESOLVE(set_cursor, 0x0176EAB0, 0x48,0x8B,0x05,0x31,0x52,0xFB,0x00,0x48);
-    UI_RESOLVE(avail, 0x0176F5F0, 0x48,0x8B,0x15,0xF1,0x46,0xFB,0x00,0x48);
-    UI_RESOLVE(dummy, 0x017FED90, 0x48,0x83,0xEC,0x38,0x48,0x8B,0x05,0x95);
-    UI_RESOLVE(rect, 0x017C8AE0, 0x53,0x48,0x83,0xEC,0x30,0x48,0x89,0xCB);
-#undef UI_RESOLVE
-    void* quit_call{};
-    if (!resolve(quit_call, base, text_start, text_size, 0x0121D94C,
-        std::to_array<unsigned char>({0xE8,0xFF,0x87,0x07,0x00,0x84,0xC0,0x74,0x06})))
-        return false;
-    quit_return = reinterpret_cast<void*>(base + 0x0121D94C + 5);
-    button_target = reinterpret_cast<void*>(api.button);
-
-    // Unique ImGui::Render() AOB from ModLoader scanner.cpp. RIP/call relative
-    // displacements are wildcards; all fixed opcodes must match exactly once.
-    constexpr int render_signature[] = {
-        0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53,
-        0x48,0x81,0xEC,0xB8,0x00,0x00,0x00,
-        0x0F,0x11,0xB4,0x24,0xA0,0x00,0x00,0x00,
-        0x48,0x8B,0x1D,-1,-1,-1,-1,
-        0x8B,0x43,0x04,0x39,0x43,0x08,0x74,0x08,
-        0xE8,-1,-1,-1,-1};
     std::vector<unsigned char> text(text_size);
     if (!readable(reinterpret_cast<void*>(base + text_start), text.data(), text.size())) return false;
-    unsigned matches = 0;
-    for (std::size_t i = 0; i + std::size(render_signature) <= text.size(); ++i) {
-        if (text[i] != render_signature[0]) continue;
-        bool match = true;
-        for (std::size_t j = 1; j != std::size(render_signature); ++j) {
-            if (render_signature[j] >= 0 && text[i + j] != render_signature[j]) {
-                match = false; break;
-            }
-        }
-        if (match) { render_target = reinterpret_cast<void*>(base + text_start + i); ++matches; }
-    }
-    if (matches != 1) return false;
+    const auto verified = native_ui::resolve(build, {text_start, text});
+    if (!verified) return false;
 
-    // Optional cursor mode uses exactly the SDK's full-build gameplay gate.
-    // Other SDL_GetWindowFlags callers and all controller input remain untouched.
-    constexpr int focus_signature[] = {
-        0x48,0x8B,0x8C,0x24,0xF8,0xF5,0x04,0x00,0xE8,-1,-1,-1,-1,
-        0x48,0xC1,0xE8,0x09,0x48,0x89,0xC3,0x83,0xE3,0x01,0xE9,-1,-1,-1,-1};
-    constexpr int grab_signature[] = {
-        0x3A,0x9C,0x24,0xA0,0x00,0x00,0x00,0x74,-1,
-        0x48,0x8B,0x8C,0x24,0xF8,0xF5,0x04,0x00,0x0F,0xB6,0xD3,
-        0xE8,-1,-1,-1,-1,0x88,0x9C,0x24,0xA0,0x00,0x00,0x00};
-    const auto unique_offset = [&text](const auto& signature) -> std::size_t {
-        std::size_t found = std::numeric_limits<std::size_t>::max();
-        for (std::size_t i = 0; i + std::size(signature) <= text.size(); ++i) {
-            if (text[i] != signature[0]) continue;
-            bool match = true;
-            for (std::size_t j = 1; j != std::size(signature); ++j)
-                if (signature[j] >= 0 && text[i + j] != signature[j]) { match = false; break; }
-            if (match) {
-                if (found != std::numeric_limits<std::size_t>::max())
-                    return std::numeric_limits<std::size_t>::max();
-                found = i;
-            }
-        }
-        return found;
-    };
-    const auto focus = unique_offset(focus_signature);
-    const auto grab = unique_offset(grab_signature);
-    if (focus != std::numeric_limits<std::size_t>::max() &&
-        grab != std::numeric_limits<std::size_t>::max()) {
-        std::int32_t flags_displacement = 0, branch_displacement = 0;
-        std::memcpy(&flags_displacement, text.data() + focus + 9, 4);
-        std::memcpy(&branch_displacement, text.data() + focus + 24, 4);
-        const auto flags_rva = static_cast<std::int64_t>(text_start + focus + 13) + flags_displacement;
-        const auto branch_rva = static_cast<std::int64_t>(text_start + focus + 28) + branch_displacement;
-        if (flags_rva == 0x0135DDA0 &&
-            branch_rva == static_cast<std::int64_t>(text_start + grab) &&
-            flags_rva >= text_start && flags_rva < static_cast<std::int64_t>(text_start) + text_size) {
-            cursor_target = reinterpret_cast<void*>(base + flags_rva);
-            mouse_focus_return = reinterpret_cast<void*>(base + text_start + focus + 13);
-        }
-    }
+    UiApi resolved_api;
+#define UI_BIND(member, name) \
+    resolved_api.member = reinterpret_cast<decltype(resolved_api.member)>( \
+        base + verified->profile->function(native_ui::Function::name).rva)
+    UI_BIND(button, Button);
+    UI_BIND(same_line, SameLine);
+    UI_BIND(get_io, GetIO);
+    UI_BIND(next_pos, NextPosition);
+    UI_BIND(next_size, NextSize);
+    UI_BIND(begin, Begin);
+    UI_BIND(end, End);
+    UI_BIND(begin_child, BeginChild);
+    UI_BIND(end_child, EndChild);
+    UI_BIND(frame_begin, FrameBegin);
+    UI_BIND(frame_end, FrameEnd);
+    UI_BIND(theme, Theme);
+    UI_BIND(header, Header);
+    UI_BIND(close, Close);
+    UI_BIND(measure, Measure);
+    UI_BIND(text, Text);
+    UI_BIND(draw_list, DrawList);
+    UI_BIND(font_size, FontSize);
+    UI_BIND(cursor, Cursor);
+    UI_BIND(set_cursor, SetCursor);
+    UI_BIND(avail, Available);
+    UI_BIND(dummy, Dummy);
+    UI_BIND(rect, Rectangle);
+#undef UI_BIND
+    api = resolved_api;
+    button_target = reinterpret_cast<void*>(api.button);
+    render_target = reinterpret_cast<void*>(base + verified->render_rva);
+    quit_return = reinterpret_cast<void*>(base + verified->quit_return_rva);
+    escape_return = verified->escape_return_rva
+        ? reinterpret_cast<void*>(base + verified->escape_return_rva) : nullptr;
+    cursor_target = verified->window_flags_rva
+        ? reinterpret_cast<void*>(base + verified->window_flags_rva) : nullptr;
+    mouse_focus_return = verified->mouse_focus_return_rva
+        ? reinterpret_cast<void*>(base + verified->mouse_focus_return_rva) : nullptr;
+    game_text_begin = base + text_start;
+    game_text_end = game_text_begin + text_size;
     return true;
 }
 
@@ -344,17 +276,17 @@ bool menu_button_detour(const char* label, int style, bool active,
                         float scale, const char* extra) {
     const auto caller = reinterpret_cast<std::uintptr_t>(DTT_UI_CALLER);
     const bool quit = caller == reinterpret_cast<std::uintptr_t>(quit_return);
-    // The pinned native UI adapter also identifies the game's Settings button
-    // by the exact label "settings". Anchor to that shared native button so the
-    // in-session Escape menu has the same entry as the main menu. Restrict this
-    // match to callers in the verified UI profile's .text, not other mods or our
-    // own controls. No unverified pause-menu RVA is needed.
+    // Preserve the shared Settings entry, restricting label-based recognition
+    // to this verified executable's code. The new build also has an exact ESC
+    // loop callsite: its dumps-folder row is an independently verified fallback.
     const bool settings = caller >= game_text_begin && caller < game_text_end &&
-        label && std::strcmp(label, "settings") == 0;
+        label && (std::strcmp(label, "settings") == 0 || std::strcmp(label, "Settings") == 0);
+    const bool escape = escape_return && caller == reinterpret_cast<std::uintptr_t>(escape_return) &&
+        label && native_ui::is_escape_entry_label(label);
     const bool pressed = original_button(label, style, active, scale, extra);
     if (!is_ready.load(std::memory_order_acquire) || drawing) return pressed;
     if (settings && pressed) is_open.store(false);
-    if ((settings || quit) && !pressed) {
+    if ((settings || quit || escape) && !pressed) {
         try {
             const auto* io = static_cast<const unsigned char*>(api.get_io());
             std::array<std::int32_t, 4> frame_state{};
@@ -362,14 +294,10 @@ bool menu_button_detour(const char* label, int style, bool active,
                 !readable(io - 0x30 + 4, frame_state.data(), sizeof(frame_state)) ||
                 frame_state[0] < 0 || frame_state[1] == frame_state[0] ||
                 frame_state[3] == frame_state[0]) return pressed;
-            // Settings and Quit can both be drawn in one main-menu frame.
-            // Keep Quit as a fallback, while emitting at most one entry in the
-            // active native UI context. The frame number advances even paused.
-            static thread_local const void* entry_io = nullptr;
-            static thread_local std::int32_t entry_frame = -1;
-            if (entry_io == io && entry_frame == frame_state[0]) return pressed;
-            entry_io = io;
-            entry_frame = frame_state[0];
+            // Several anchors can be drawn in one frame. Emit one entry in
+            // the selected native context, including while the game is paused.
+            static thread_local native_ui::EntryDeduplicator entries;
+            if (!entries.claim(io, frame_state[0])) return pressed;
             primary_io = io;
             api.same_line(0.0f, -1.0f);
             if (original_button("tobii##DirtTownTobii.open", style, is_open.load(), scale, nullptr))
@@ -529,14 +457,15 @@ bool install_native_menu(MenuDrawCallback draw, MenuFrameCallback frame,
         log("Tobii settings skipped: the native camera functions have not passed verification.");
         return false;
     }
-    if (!known_native_ui_profile()) {
+    const GameBuild build = native_ui_build();
+    if (!native_ui::profile_for(build)) {
         log("Tobii controls panel unavailable: this executable has no verified native UI profile. Camera tracking remains active; edit DirtTownTobii.ini with the game closed.");
         return false;
     }
     bool render_created = false, button_created = false;
     bool render_enabled = false, button_enabled = false;
     try {
-        if (!resolve_api()) {
+        if (!resolve_api(build)) {
             log("Tobii settings unavailable: native UI signatures did not match; camera tracking is still active.");
             return false;
         }
@@ -573,7 +502,11 @@ bool install_native_menu(MenuDrawCallback draw, MenuFrameCallback frame,
         if (!cursor_ready.load())
             log("Tobii automatic cursor release unavailable; open Esc/settings before adjusting the panel.");
         is_ready.store(true, std::memory_order_release);
-        log("Native Tobii settings ready; Tobii opens beside Settings in the main/Escape menus, with main-menu Quit fallback and configured hotkey.");
+        char ready_message[256]{};
+        std::snprintf(ready_message, sizeof(ready_message),
+            "Native Tobii settings ready for Steam build %s; Settings/ Quit menu anchors%s and configured hotkey are available.",
+            game_build_name(build), escape_return ? ", verified Escape fallback" : "");
+        log(ready_message);
         return true;
     } catch (const std::exception& error) {
         log(error.what());

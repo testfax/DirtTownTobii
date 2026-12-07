@@ -29,12 +29,13 @@ using MenuDrawCallback = void (*)(void* context, NativeMenuUi& ui);
 using MenuFrameCallback = void (*)(void* context, double now_seconds,
                                   double dt_seconds, bool foreground, bool panel_open);
 
-// Call only after install_camera_hook succeeds. This fixed-RVA adapter also
-// requires known_native_ui_profile() and verifies its individual UI signatures;
-// an unknown UI profile leaves the independently verified camera hooks active.
+// Call only after install_camera_hook succeeds. This fixed-RVA adapter selects
+// one complete verified profile from native_ui_build(), then validates its
+// individual UI signatures. Unknown UI builds leave camera tracking active.
 // Installs a native themed panel and a "tobii" button beside native Settings,
-// including the in-session Escape menu. Main-menu Quit remains a fallback
-// anchor; per-frame/context deduplication keeps a single entry.
+// including the in-session Escape menu. Main-menu Quit remains a fallback;
+// build 27184849 also has a verified Escape-menu callsite fallback. Per-frame
+// and native-context deduplication keeps a single entry.
 // It does not replace or mutate Dirt Town's native CAMERA control definitions.
 // Failure leaves working camera tracking intact. The context lives until exit.
 bool install_native_menu(MenuDrawCallback draw, MenuFrameCallback frame,

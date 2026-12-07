@@ -1,6 +1,6 @@
 // Native function fingerprints and PE parsing adapted from:
 // https://github.com/ecke101/dirttown-vr-mod
-// commit 20c27983a4f9108086aea737054da3559f1773e7
+// commit 50b07c797ac50411b4b8cdc9c1d46d8120bea439
 // Copyright (c) 2026 Dirt Town VR Mod contributors, MIT.
 // This file only identifies native desktop camera entry points. It has no VR code
 // or runtime dependency. See licenses/CameraResearch-MIT.txt.
@@ -17,47 +17,29 @@ struct CodeSignature {
     std::string_view digest, mask;
 };
 
-inline constexpr CodeSignature fullRenderCode{61012,
-    "6d63d03590ecbd879925007adb862cf80c453605b74fa71e987bedea7fed8800",
-    "S////////bb///a////////t//5//U/Y//qEFewEh//R1q//xZkEN//NFa3EME////AMUUUUMMU//Fl/z//t/r/7////"
-    "//F///G///6//////5////////O6s/////////Vln//I/y/wnUVU///////E//U4/E/n///B/2///i/rz////dkEHQ/C"
-    "///Iu/dOEN//o/xFa/Vdn////Udf/v////rJ/nE//qnSRUx////xJ/bE///NnSRUx///////VJ/hE/o//BnSRU/Na/J/"
-    "///q//aJ/rE/9nSRU///z/AyJ/5U//CnSRU//QnSRU//d/bWS/PUf0VSJ/oE/Kfc/M/BrVSJ//ekzm////QP//x/X//h"
-    "PMb/YF//yZC//C/G/jW/lYIEkE//s/W///wOOOOOOh//1V/////E//F/w///K/ps/q/o///HIJ/Q/L//G/////W//T//"
-    "///Npl5kcQM//D//S//VnVOU/QOSJ/gE3//SnVOU/QOSJ/VE/eZE/QML4U3xLE/8/fO//LMLUaU///MS//BXr/u//yUU"
-    "/Op//////xxLE/8/2Vn/ZWB/Hu/H/X8///PUXX/i////NUXX/////a/6JLJNEMI4VfL///X/////MqENNNNN///i/V//"
-    "/1/Jt//4qNNNNNN//r//D///l/Ft//xqNNNNNN////C///p/Kt//EKm/jP7MQz/a/WJJ///5dc/xdn/wlMBX/////x9O"
-    "//AMNyUUtn/Ub/R6/////JRV/zE///Ms//////vUIeF/C/////5Um6MMkXYy/B9d/l8///b/E//ZvMXU2qTU/aOc////"
-    "/////////////////////////////////x//M/lyjc///I7MM/5/iMNyUUtL/yn/Qq3lo/F//nMM/x6//MTUXcgqUba/"
-    "/F//j6//yUUv/Fk3/Pcg/6Uq/Jl/MuEggcW2ZcnMMkXa/F/Rj/Fj//N/Y9//cSx/Dl/55ds/N/Q9////CX6//G4/Zb//"
-    "//////t///+//6iMMXUjn/Hh/H2G////x//7+////0//////LUXa/HV/VEMEE/I/K/z/Vczj///////DzU/c///////k"
-    "//mE/////////H/y4sO/8//w/RgsJ/U/////////bZ/3g//5r/m//Mdc/F/F//ME/////////C//olvUUkbxl/5UU/D/"
-    "FLnccM/yUU/xb/Gae///DqS/R//7/g1///b/zUU//Y3Z/pj//2/Y/9///WXX///R/Df///////////6E///9e/yE////"
-    "///////////4//gdm/EhVJ///////////ASTBDEKRJJJEDEFEv/HoEDEDE"};
+#include "camera_signatures.inc"
 
-inline constexpr CodeSignature fullPlay1Code{837,
-    "8f67946d4c0b7715769d45d601dc849b4c3e4df2be2e0a2489b5cb039b35c1f0",
-    "cdO3/e/hm//OE0L/MkMVLtE"};
-
-inline constexpr CodeSignature fullPlay2Code{859,
-    "6961c1686ce0a116ea3a20ab5266074e8fd31ba61fa4b10cece139647b317074",
-    "/W//eZOgH//1y3/hk"};
-
-inline constexpr CodeSignature projectionCode{482,
-    "0652d2929eeb3e30f0ab69e984722f0b074f46182fed6cb3bd6d24c872b9ab56",
-    "0EJEGE"};
-
-inline constexpr CodeSignature vertexCode{183,
-    "68c54fcc4cdbb526e840ff8ce1f8e4989b8a56a6bd6f84163ce763446a6febb8",
-    "/KDDBTFDDFMDF"};
-inline constexpr CodeSignature fragmentCode{183,
-    "8a921139f7f878ff1d828b36fe237fb696a86bd79a064386084e64a94737d983",
-    "/KDDBTFDDFMDF"};
-inline constexpr CodeSignature fullViewCode{6559,
-    "978d4414063f3dd3bd36abecf2b0202390644c28cb79da048fd5de31030ee97a",
-    "//T//////Z/j/CrEO///////O/c/N//eZEV/EKRB/////////////Pf//NE////////lJ////GO/2J/9///////K///N"
-    "///////HL////////5Ec"};
-
+// Each full renderer fingerprint selects one coherent set of function and
+// layout checks. Relative call operands are offsets inside those functions.
+// Sim offsets are corroborated by DirtTown-ModLoader commit
+// 2b103dc8e26f9a209c84fc4f4c4b103bef62deaf, world_hud_hook.cpp.
+struct CameraProfile {
+    GameBuild build;
+    CodeSignature renderer, view, first_caller, second_caller;
+    uint32_t first_render_call, second_render_call, projection_call, view_call;
+    uint32_t camera_mode_offset, player_mode_offset, seat_offset;
+};
+constexpr CameraProfile profiles[]{
+    {GameBuild::Steam27140130,
+     fullRenderCode, fullViewCode, fullPlay1Code, fullPlay2Code,
+     0x258, 0x153, 0x7b5, 0x3faa,
+     0x33ee0, 0x15070, 0x1506c},
+    {GameBuild::Steam27184849,
+     build27184849RenderCode, build27184849ViewCode,
+     build27184849Play1Code, build27184849Play2Code,
+     0x258, 0x293, 0x7ce, 0x4008,
+     0x345c0, 0x152f0, 0x152ec},
+};
 
 template <class T> T read(std::string_view bytes, size_t offset) {
     if (offset > bytes.size() || sizeof(T) > bytes.size() - offset)
@@ -197,14 +179,19 @@ bool matches(const GameImage& image, uint32_t rva, const CodeSignature& signatur
     return hash256(code) == signature.digest;
 }
 
-uint32_t find_function(const GameImage& image, const CodeSignature& signature,
-                       const char* name, Sha256Function hash256) {
+uint32_t find_optional_function(const GameImage& image, const CodeSignature& signature,
+                               const char* name, Sha256Function hash256) {
     uint32_t found = 0;
     for (const auto& f : image.functions) {
         if (f.size != signature.size || !matches(image, f.rva, signature, hash256)) continue;
         if (found) throw std::runtime_error(std::string("Ambiguous native ") + name);
         found = f.rva;
     }
+    return found;
+}
+uint32_t find_function(const GameImage& image, const CodeSignature& signature,
+                       const char* name, Sha256Function hash256) {
+    const auto found = find_optional_function(image, signature, name, hash256);
     if (!found) throw std::runtime_error(std::string("Unsupported game: native ") + name + " fingerprint missing");
     return found;
 }
@@ -219,19 +206,33 @@ CameraAddresses resolve_camera_addresses(std::string_view bytes, uintptr_t mappe
                                          Sha256Function hash256) {
     if (!hash256) throw std::runtime_error("Missing SHA256 implementation");
     const GameImage image(bytes, mapped_base);
+    const CameraProfile* selected = nullptr;
     CameraAddresses out{};
-    out.renderer = find_function(image, fullRenderCode, "world renderer", hash256);
+    for (const auto& profile : profiles) {
+        const auto candidate = find_optional_function(image, profile.renderer, "world renderer", hash256);
+        if (!candidate) continue;
+        if (selected) throw std::runtime_error("Ambiguous native world renderer profiles");
+        selected = &profile;
+        out.renderer = candidate;
+    }
+    if (!selected) throw std::runtime_error("Unsupported game: native world renderer fingerprint missing");
+    out.build = selected->build;
+    out.camera_mode_offset = selected->camera_mode_offset;
+    out.player_mode_offset = selected->player_mode_offset;
+    out.seat_offset = selected->seat_offset;
     out.projection = find_function(image, projectionCode, "camera projection", hash256);
     out.vertex_uniforms = find_function(image, vertexCode, "vertex camera uniforms", hash256);
     out.fragment_uniforms = find_function(image, fragmentCode, "fragment camera uniforms", hash256);
-    out.view_builder = find_function(image, fullViewCode, "camera View builder", hash256);
-    const auto first = find_function(image, fullPlay1Code, "gameplay renderer caller", hash256);
-    const auto second = find_function(image, fullPlay2Code, "alternate gameplay renderer caller", hash256);
-    verify_call(image, first + 0x258, out.renderer);
-    verify_call(image, second + 0x153, out.renderer);
-    verify_call(image, out.renderer + 0x7b5, out.projection);
-    verify_call(image, out.renderer + 0x3faa, out.view_builder);
-    out.gameplay_callers = {first + 0x25c, second + 0x157};
+    out.view_builder = find_function(image, selected->view, "camera View builder", hash256);
+    const auto first = find_function(image, selected->first_caller, "gameplay renderer caller", hash256);
+    const auto second = find_function(image, selected->second_caller, "alternate gameplay renderer caller", hash256);
+    const auto first_operand = first + selected->first_render_call;
+    const auto second_operand = second + selected->second_render_call;
+    verify_call(image, first_operand, out.renderer);
+    verify_call(image, second_operand, out.renderer);
+    verify_call(image, out.renderer + selected->projection_call, out.projection);
+    verify_call(image, out.renderer + selected->view_call, out.view_builder);
+    out.gameplay_callers = {first_operand + 4, second_operand + 4};
     return out;
 }
 }
