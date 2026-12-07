@@ -1,8 +1,8 @@
-# Dirt Town Tobii 1.1.2 — Camera and Tobii panel update
+# Dirt Town Tobii 1.1.3 — Escape-menu button fix
 
-Adds camera and native Tobii panel profiles for **Steam build 27184849**, while
-retaining **27140130**. This updates the camera state offsets, function/call
-checks and native UI/cursor addresses needed after the game update.
+Fixes **Tobii overlapping Leave Site** in the Escape menu on Steam build
+**27184849**. Tobii is appended after **Open Dumps Folder**, preserving the
+positions of the game's buttons. Camera profiles and tracking logic are unchanged.
 
 ## Update your existing copy
 
@@ -18,14 +18,12 @@ icon**. Open **Esc → Tobii** or **Ctrl+F8** for the panel. Tracking settings,
 bindings and OpenTrack profiles are unchanged.
 
 For a new installation or a separate copy, follow the
-[README](https://github.com/testfax/DirtTownTobii/tree/v1.1.2#install-and-launch-through-steam).
+[README](https://github.com/testfax/DirtTownTobii/tree/v1.1.3#install-and-launch-through-steam).
 
-## Compatibility and validation
+## Validation
 
-The new profiles use upstream camera and native UI research. Runtime checks
-still apply. Optional tracking failures leave the game running and write to
-**DirtTownTobii-launcher.log** or **DirtTownTobii.log** in the mod folder.
-
-Live Windows game/tracker testing was not available. Build and test results,
-profile sources and remaining limits are recorded in
-[Validation](https://github.com/testfax/DirtTownTobii/blob/v1.1.2/docs/VALIDATION.md).
+The reported screenshot shows the overlap in **1.1.2**. Targeted UI regression
+and build results are recorded in
+[Validation](https://github.com/testfax/DirtTownTobii/blob/v1.1.3/docs/VALIDATION.md).
+Live post-fix game testing was not available; the earlier full-suite results
+remain identified as 1.1.2 evidence.

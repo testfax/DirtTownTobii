@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.3
+
+- Fix Tobii overlapping Leave Site in the 27184849 Escape menu. Append Tobii
+  after the verified Open Dumps Folder row and preserve native button positions.
+- Prevent early Settings-row insertion from consuming the menu-entry deduplication
+  slot before the final Escape row.
+- Keep camera profiles, tracking, Steam launch behavior, settings and bindings
+  unchanged.
+
+The screenshot documents the 1.1.2 issue. Targeted regression/build results and
+live post-fix limits are recorded in [Validation](docs/VALIDATION.md).
+
 ## 1.1.2
 
 - Add camera and native Tobii panel profiles for Steam build **27184849**;

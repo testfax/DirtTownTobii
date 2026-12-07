@@ -1,11 +1,11 @@
-# Dirt Town Tobii 1.1.2
+# Dirt Town Tobii 1.1.3
 
 ## Currently there is no Official Dirt Town Mod support, so modders are making it happen anyway they can.
 
 
 Head tracking for Dirt Town on Windows 64-bit: look around, tilt and lean in the cab.
 
-1.1.2 adds camera and Tobii panel support for Steam build **27184849**, while retaining **27140130**.
+Includes camera and Tobii panel profiles for Steam builds **27184849** and **27140130**.
 
 # Updating the Mod
 To keep everything:
@@ -26,14 +26,14 @@ To keep everything:
 1. Close Dirt Town. Extract the **whole mod ZIP** into a new folder, keeping your older working copy. Example:
 
    ```text
-   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.2
+   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.3
    ```
 
 2. To keep your mod settings and bindings, copy your old `DirtTownTobii.ini` into the new folder.
 3. Open **Steam → Library → Dirt Town → Properties → General → Launch Options**. Enter:
 
    ```text
-   "C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.2\DirtTownTobii.exe" %command%
+   "C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.3\DirtTownTobii.exe" %command%
    ```
 
    Use your actual folder path. Keep the quotes and `%command%`.
@@ -88,6 +88,8 @@ Leave OpenTrack tracking, then launch Dirt Town with **Steam Play or your normal
 | Recenter | **F9** |
 | Toggle tracking | **F10** |
 | Settings panel, when available | **Esc → Tobii** or **Ctrl+F8** |
+
+On build **27184849**, **Tobii** appears after **Open Dumps Folder** in the Escape menu.
 
 Change sensitivity in the Tobii panel. To rebind an action, click **Bind**, release held controls, then press your key or joystick button. If a game update disables the panel, close Dirt Town and edit `DirtTownTobii.ini`.
 
