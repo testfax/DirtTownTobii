@@ -45,9 +45,13 @@ foreach ($name in @('buffer', 'hook', 'trampoline', 'hde\hde64')) {
 $dllSources = @('main.cpp', 'tracking.cpp', 'tracking_input.cpp', 'freetrack_input.cpp', 'camera_hook.cpp', 'camera_profile.cpp', 'native_menu.cpp', 'hotkeys.cpp', 'app_settings.cpp', 'async_input.cpp', 'async_log.cpp') | ForEach-Object { Join-Path $src $_ }
 $common = @('-O2', '-std=c++20', '-static', '-D_WIN32_WINNT=0x0A00', '-Wall', '-Wextra')
 Invoke-Compiler $cxx ($common + @('-shared') + $includes + $dllSources + $objectFiles + @('-lws2_32', '-lbcrypt', '-luser32', '-ldinput8', '-ldxguid', '-o', (Join-Path $OutputDirectory 'DirtTownTobii.dll')))
-Invoke-Compiler $cxx ($common + @('-municode', (Join-Path $src 'launcher.cpp'), '-lshell32', '-ladvapi32', '-luser32', '-lcomdlg32', '-lbcrypt', '-o', (Join-Path $OutputDirectory 'DirtTownTobii.exe')))
+Invoke-Compiler $cxx ($common + @('-municode', (Join-Path $src 'launcher.cpp'), '-lshell32', '-ladvapi32', '-luser32', '-lcomdlg32', '-o', (Join-Path $OutputDirectory 'DirtTownTobii.exe')))
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'DirtTownTobii.ini') -Destination $OutputDirectory -Force
 if ($Tests) {
+    $sessionTest = Join-Path $OutputDirectory 'launcher-session-tests.exe'
+    Invoke-Compiler $cxx ($common + $includes + @((Join-Path $PSScriptRoot 'tests\launcher_session_tests.cpp'), '-o', $sessionTest))
+    & $sessionTest
+    if ($LASTEXITCODE -ne 0) { throw 'Launcher session tests failed.' }
     $launcherTest = Join-Path $OutputDirectory 'launcher-options-tests.exe'
     Invoke-Compiler $cxx ($common + $includes + @((Join-Path $PSScriptRoot 'tests\launcher_options_tests.cpp'), '-lshell32', '-o', $launcherTest))
     & $launcherTest

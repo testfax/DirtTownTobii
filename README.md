@@ -1,18 +1,20 @@
-# Dirt Town Tobii 1.1.0
+# Dirt Town Tobii 1.1.1
 
 Head tracking for **Dirt Town on Windows x64**, launched through the game's
 existing **Steam Play button or Steam desktop icon**. Includes yaw, pitch,
-roll, cockpit position offsets, an in-game settings panel, and rebindable
-keyboard, extra mouse-button and joystick controls.
+roll, cockpit position offsets and saved keyboard, extra mouse-button and
+joystick bindings. The in-game settings panel is available when the original
+native UI profile is verified.
 
-**[Download DirtTownTobii.zip](https://github.com/testfax/DirtTownTobii/releases/download/v1.1.0/DirtTownTobii.zip)** ·
-[Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v1.1.0) ·
+**[Download DirtTownTobii.zip](https://github.com/testfax/DirtTownTobii/releases/download/v1.1.1/DirtTownTobii.zip)** ·
+[Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v1.1.1) ·
 [Repository download](https://github.com/testfax/DirtTownTobii/raw/refs/heads/master/downloads/DirtTownTobii.zip)
 
 The ZIP contains the ready-to-run EXE, DLL and default INI at its top level.
-Extract it once; no build or second ZIP is required. Supported game:
-**Dirt Town full Steam build 27140130**. The launcher and DLL verify that build
-before enabling the camera hook.
+Extract it once; no build or second ZIP is required. This release targets the
+full Windows x64 Steam game. **Game startup no longer requires the old game
+executable hash.** Tracking is optional and is enabled only when its camera
+compatibility checks pass.
 
 ## Install and launch through Steam
 
@@ -20,7 +22,7 @@ before enabling the camera hook.
 2. Extract the complete ZIP into a **new folder**, for example:
 
    ```text
-   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.0
+   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.1
    ```
 
    Replace `YOURNAME` with your Windows account folder name. Keep
@@ -34,7 +36,7 @@ before enabling the camera hook.
    Replace the existing launch-option text with this one line:
 
    ```text
-   "C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.0\DirtTownTobii.exe" %command%
+   "C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.1\DirtTownTobii.exe" %command%
    ```
 
    Replace `YOURNAME` and the folder path with the actual location of your
@@ -43,17 +45,41 @@ before enabling the camera hook.
 5. Start your tracking software and **click Start in OpenTrack**. Keep your
    already working OpenTrack profile; either supported output below works.
 6. Launch Dirt Town with **Steam's Play button or your usual Steam game icon**.
-   The launcher starts the game, loads the mod, then minimizes. It closes
-   automatically when the game exits.
-7. Enter a vehicle's first-person cab, hold your head upright facing forward,
-   and press your recenter binding (**F9** by default).
+   The launcher starts the game first, then attempts to enable tracking. A
+   missing DLL, mod-loading failure or incompatible camera code is logged and
+   leaves the game running without tracking; no blocking mod-error popup is
+   shown. The launcher minimizes and closes automatically when the game exits.
+7. When tracking is available, enter a vehicle's first-person cab, hold your
+   head upright facing forward, and press your recenter binding (**F9** by
+   default). Check the logs below if tracking is unavailable.
 
-These are the current startup instructions for 1.1.0. The Steam command above
+These are the current startup instructions for 1.1.1. The Steam command above
 replaces the earlier CMD/REM launch strings and manual launcher startup steps.
 No separate shortcut or game-launch batch file is needed.
 
 The release folder has its own mod INI and logs. It still starts your normal
 Dirt Town installation and uses that game's normal saves and settings.
+
+## Game updates and tracking availability
+
+Version 1.1.1 separates starting the game from enabling the mod. Steam's game
+command is launched before optional tracking checks, so a changed game hash or
+unavailable tracking DLL does not hold up game startup. An invalid executable
+path or a Windows failure to create the game process still needs correcting.
+
+Camera loading retains its PE structure checks, masked function fingerprints
+and call-relationship checks. If those checks reject an updated game, Dirt Town
+continues with its normal camera and the reason is logged. Removing the whole-file
+hash gate is not a guarantee that tracking works with every update.
+
+The optional native **Tobii settings panel** still requires the known original
+UI profile from build **27140130**. On another build, camera tracking and your
+saved keyboard/joystick bindings can remain available if the camera checks pass,
+but the menu entry and Ctrl+F8 panel stay disabled. **Close the game and edit this
+folder's INI** to change settings in that case.
+
+No copy of the user's newly updated game executable was supplied for this
+release, so that specific update's tracking behavior has not been verified here.
 
 ## Tracking connection
 
@@ -77,19 +103,24 @@ need to be reinstalled.
 
 ## In-game controls
 
-During a game session, press **Esc → Tobii**, beside **Settings**. The main
-menu has the same entry, and **Ctrl+F8** opens the panel directly. These are
-mod controls in a separate panel; they are not rows in **Controls → CAMERA**.
-If the mouse remains captured, open **Esc** before using the panel.
+When the original native UI profile is verified, press **Esc → Tobii**, beside
+**Settings**, or **Ctrl+F8**. The main menu has the same entry. These are mod
+controls in a separate panel; they are not rows in **Controls → CAMERA**. If the
+mouse remains captured, open **Esc** before using the panel.
+
+On another game build, the panel is intentionally disabled. If camera validation
+succeeds, the existing saved bindings below still work. Close the game before
+editing `DirtTownTobii.ini` to change gains or bindings without the panel.
 
 | Action | Default |
 |---|---|
 | Enable Head Tracking (Toggle) | F10 |
 | Re-center Head Tracking Device | F9 |
 | Head Tracking (Hold) | Unbound |
-| Open Tobii Controls | Ctrl+F8 |
+| Open Tobii Controls, when the native UI is available | Ctrl+F8 |
 
-Click **Bind**, release controls already held, then press the keyboard chord,
+When the panel is available, click **Bind**, release controls already held, then
+press the keyboard chord,
 extra mouse button, joystick button or hat direction you want. **Esc** cancels;
 **Clear** removes a binding. Duplicate bindings between mod actions are
 rejected. Left-click remains reserved for operating the panel during capture.
@@ -103,9 +134,10 @@ existing game action can also respond to that button.
 
 ## Sensitivity and defaults
 
-Changes apply immediately and save to the INI in this mod's folder. Numeric
-controls include fine and large step buttons; for yaw, pitch and roll the
-steps are **−0.50, −0.05, +0.05 and +0.50**.
+When the panel is available, changes apply immediately and save to this mod's
+INI. Its numeric controls include fine and large steps; for yaw, pitch and roll
+they are **−0.50, −0.05, +0.05 and +0.50**. Without the panel, close Dirt Town
+and edit the INI; changes take effect at the next launch.
 
 | Control | What it changes | Default |
 |---|---|---|
@@ -149,13 +181,15 @@ Game Hub's gaze/head combination in Game Hub. See
 
 ## Settings and logs
 
-Settings save automatically to **DirtTownTobii.ini** beside the loaded mod DLL.
-Wait for **Saved. All changes are active.** before exiting. If saving fails,
-the panel reports it and offers **Retry save**. Use a writable mod folder and
-close Dirt Town before editing its INI manually.
+Panel changes save automatically to **DirtTownTobii.ini** beside the loaded mod
+DLL. When using the panel, wait for **Saved. All changes are active.** before
+exiting; failed saves offer **Retry save**. Use a writable mod folder. When the
+panel is unavailable on an updated game, close Dirt Town and edit the INI
+manually. For example, `yaw_gain`, `pitch_gain` and `roll_gain` set rotation
+sensitivity, and the `[hotkeys]` section stores bindings.
 
 A copied INI with `defaults_revision=1` retains its configured values. The
-existing legacy migration and backup behavior is unchanged; 1.1.0 does not
+existing legacy migration and backup behavior is unchanged; 1.1.1 does not
 introduce another defaults reset.
 
 | File | Purpose |
@@ -172,7 +206,7 @@ If reporting a problem, include both logs and the error text.
 - **Steam cannot find the executable:** check that the Launch Options path
   points to the extracted EXE, not the ZIP, and that the path is quoted. Keep
   `%command%` at the end. Update the path if the folder was moved.
-- **Unknown or incomplete option:** confirm the EXE is from 1.1.0 and replace
+- **Unknown or incomplete option:** confirm the EXE is from 1.1.1 and replace
   the entire Steam launch-option text with the line in the installation section.
 - **A different copy of the DLL is already loaded:** close Dirt Town fully
   before switching mod folders, then start it again through Steam.
@@ -185,12 +219,14 @@ If reporting a problem, include both logs and the error text.
 - **Roll does not move:** confirm OpenTrack's Roll value changes, mod roll
   sensitivity is above zero, and **Roll limit** is above zero. Recenter upright
   before tilting beyond the stabilization and jitter thresholds.
-- **Panel unavailable:** check the DLL log. Optional UI-hook verification is
-  separate from camera-hook verification; camera tracking and keyboard bindings
-  can remain available if an optional UI hook is rejected.
-- **Unsupported game build:** this release requires full Steam build 27140130.
-  An updated game build needs validated camera/UI signatures; there is no
-  force-address switch.
+- **Panel unavailable after a game update:** the native UI is limited to the
+  original verified profile. Camera tracking and saved keyboard/joystick
+  bindings can still work if their camera checks pass. Close the game and edit
+  the INI for settings; the DLL log explains why the UI was skipped.
+- **Tracking unavailable after a game update:** check both logs for camera
+  compatibility or DLL-loading errors. The game continues without tracking.
+  Changed camera code needs a compatible profile; there is no force-address
+  switch and the old whole-executable hash is no longer a launch requirement.
 - **UDP port already in use:** close the other receiver or change the mod's
   INI port and OpenTrack's UDP output port together, then restart the game.
 
@@ -200,23 +236,25 @@ needs the stock view, toggle tracking off.
 ## Switch back or remove
 
 Close Dirt Town first. To return to an older working mod folder, **clear the
-1.1.0 command from Steam's Launch Options**, then use that older version's
+1.1.1 command from Steam's Launch Options**, then use that older version's
 existing startup method. Clearing the command is necessary because older
-launchers ask Steam to start the game and would otherwise launch 1.1.0 again.
+launchers ask Steam to start the game and would otherwise launch 1.1.1 again.
 Your original folder needs no restoration.
 
 To remove this version, close the game, clear its Steam Launch Options and
-delete only the 1.1.0 mod folder. OpenTrack can keep its existing profiles.
+delete only the 1.1.1 mod folder. OpenTrack can keep its existing profiles.
 
 ## Release scope and validation
 
-Version **1.1.0** brings the previously local dual-input work (0.2.4) and Steam
-launcher work (0.2.5) into the public release. The Steam launch workflow was
-confirmed working by the testing user on **December 6, 2026**.
+Version **1.1.1** removes the old whole-file hash gates from game startup and
+camera loading, retains the camera code checks, and allows the game to continue
+when optional tracking is unavailable. Native UI remains restricted to its
+known original profile.
 
-That confirmation covers the reported Steam startup workflow on that user's
-system. It does not establish every tracker model, vehicle, Steam Overlay or
-Cloud combination. Build, protocol and launcher-test details are recorded in
+The testing user confirmed the **1.1.0** Steam launch workflow on **December 6,
+2026**. That confirmation predates the reported Steam game update and does not
+verify 1.1.1 tracking on the updated executable. Current build and compatibility
+checks, historical results, and live-test limits are recorded in
 [Validation](docs/VALIDATION.md).
 
 ## Build from source

@@ -96,7 +96,6 @@ struct Runtime {
     AsyncInputManager input;
     std::array<BindingEdge, kActionCount> edges;
     std::array<BindingEdge, kActionCount> fallback_edges;
-    bool input_attempted = false;
     bool ui_driver_active = false;
     bool hold_active = false;
     bool receiving_last = false;
@@ -208,23 +207,34 @@ void toggle_tracking(Runtime& runtime) {
     log_message(runtime.settings.enabled ? "Tracking enabled." : "Tracking disabled; returning to the game camera.");
 }
 
+bool joystick_bindings_needed(const Runtime& runtime) {
+    return std::any_of(runtime.settings.bindings.begin(), runtime.settings.bindings.end(),
+        [](const InputBinding& binding) {
+            return binding.kind == BindingKind::JoystickButton || binding.kind == BindingKind::JoystickPov;
+        });
+}
+
 CameraOffset provide_camera(void* context, double now, double dt) noexcept {
     try {
         auto& runtime = *static_cast<Runtime*>(context);
         std::lock_guard<std::mutex> guard(runtime.mutex);
         const bool foreground = foreground_is_game();
         if (!native_menu_ready() || now - runtime.frame_time > .25) {
-            // Keyboard fallback when the optional UI is absent. Tracking below
-            // always runs, independently of this UI/input availability decision.
+            // The optional UI may be unavailable on a newer game build. Poll
+            // keyboard state and the latest completed controller-worker packet;
+            // this never calls a controller driver or waits for its result.
             if (runtime.ui_driver_active) {
                 runtime.ui_driver_active = false;
                 runtime.hold_active = false;
                 for (auto& edge : runtime.edges) edge.reset();
                 for (auto& edge : runtime.fallback_edges) edge.reset();
+                runtime.input.cancel_capture();
+                if (runtime.capture_action >= 0) {
+                    runtime.capture_action = -1;
+                    runtime.binding_message = "Binding cancelled; controls panel unavailable.";
+                }
             }
-            InputSnapshot snapshot;
-            for (unsigned k = 1; k < snapshot.keys.size(); ++k)
-                snapshot.keys[k] = (GetAsyncKeyState(static_cast<int>(k)) & 0x8000) != 0;
+            const auto& snapshot = runtime.input.poll(now, joystick_bindings_needed(runtime));
             if (runtime.fallback_edges[0].update(binding_down(runtime.settings.bindings[0], snapshot), foreground))
                 toggle_tracking(runtime);
             if (runtime.fallback_edges[1].update(binding_down(runtime.settings.bindings[1], snapshot), foreground))
@@ -249,13 +259,7 @@ void menu_frame(void* context, double now, double dt, bool foreground, bool pane
         runtime.hold_active = false;
         for (auto& edge : runtime.edges) edge.reset();
     }
-    if (!runtime.input_attempted) {
-        runtime.input_attempted = true;
-        if (!runtime.input.initialize()) log_message(runtime.input.last_error().c_str());
-    }
-    bool joysticks_needed = panel_open || runtime.input.capturing();
-    for (const auto& binding : runtime.settings.bindings)
-        joysticks_needed = joysticks_needed || binding.kind == BindingKind::JoystickButton || binding.kind == BindingKind::JoystickPov;
+    const bool joysticks_needed = panel_open || runtime.input.capturing() || joystick_bindings_needed(runtime);
     const bool was_capturing = runtime.input.capturing();
     runtime.input.poll(now, joysticks_needed);
     const bool capture_consumed = was_capturing;
@@ -435,7 +439,7 @@ DWORD WINAPI initialize(void*) {
         g_directory = module_directory();
         if (g_directory.empty()) { signal_result(false); return 1; }
         initialize_async_log(g_directory);
-        log_message("DirtTownTobii 1.1.0 starting. Automatic UDP and FreeTrack tracking input.");
+        log_message("DirtTownTobii 1.1.1 starting. Automatic UDP and FreeTrack tracking input.");
         auto runtime = std::make_unique<Runtime>();
         bool defaults_updated = false;
         runtime->settings = load_settings(defaults_updated);
@@ -444,6 +448,10 @@ DWORD WINAPI initialize(void*) {
         if (!runtime->tracker.start(runtime->settings.port)) {
             log_message(runtime->tracker.last_error().c_str()); signal_result(false); return 1;
         }
+        // Start only the worker here, before camera callbacks can run. Device
+        // discovery and DirectInput calls stay on that worker, including when
+        // the native settings panel cannot be enabled for this game build.
+        if (!runtime->input.initialize()) log_message(runtime->input.last_error().c_str());
         runtime->save_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         if (runtime->tracker.udp_running())
             log_message(("Listening exclusively on 127.0.0.1:" + std::to_string(runtime->settings.port) + ".").c_str());
@@ -470,13 +478,15 @@ DWORD WINAPI initialize(void*) {
             log_message("Applied requested tracking defaults once; preserving bindings, inversions and unrelated settings.");
         }
         if (!install_native_menu(menu_draw, menu_frame, live, log_message))
-            log_message("Optional controls panel unavailable. Camera tracking and keyboard bindings remain active.");
+            log_message("Optional controls panel unavailable. Camera tracking and saved keyboard/mouse/joystick bindings remain active.");
         else {
             const auto name = L"Local\\DirtTownTobiiControlsReady-" + std::to_wstring(GetCurrentProcessId());
             live->controls_ready_event = CreateEventW(nullptr, TRUE, TRUE, name.c_str());
             if (live->controls_ready_event) SetEvent(live->controls_ready_event);
         }
-        log_message("Camera hook ready. Default keys: F9 recenter, F10 toggle, Ctrl+F8 controls.");
+        log_message(native_menu_ready() ?
+            "Camera hook ready. Default keys: F9 recenter, F10 toggle, Ctrl+F8 controls." :
+            "Camera hook ready. Saved recenter/toggle/hold bindings remain active; edit DirtTownTobii.ini with the game closed to change settings.");
         signal_result(true);
         return 0;
     } catch (const std::exception& error) { log_message(error.what()); }

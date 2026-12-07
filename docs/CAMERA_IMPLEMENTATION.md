@@ -1,6 +1,6 @@
 # Desktop camera integration
 
-## Camera and roll path (0.2.3)
+## Current camera and roll path (introduced in 0.2.3)
 
 The camera integration installs four MinHook detours: the native world renderer,
 its camera projection function, and the vertex/fragment uniform upload functions.
@@ -59,19 +59,38 @@ No frame work allocates matrix storage on the heap. Tracking, camera and matrix
 counters are atomic; the first successful projection and primary-view update are
 reported once through the existing asynchronous logger.
 
-## Supported executable and verification
+## Runtime camera verification in 1.1.1
 
-Only the full Steam game build **27140130** is accepted, with executable SHA-256:
+The full Windows x64 Steam game no longer has to match the old complete-file
+SHA-256 before camera resolution is attempted. Game startup also occurs before
+optional tracking checks, so a missing DLL or rejected camera profile leaves
+the game running with its normal camera.
 
-```
+The camera resolver retains PE structure/section checks and normalized, masked
+machine-code fingerprints for the renderer, projection, vertex/fragment uploads,
+View builder and two gameplay caller functions. It verifies both
+caller-to-renderer branches, the renderer-to-projection branch and the
+renderer-to-View-builder branch. Missing, ambiguous or mismatched code stops
+camera activation. There is no force-address path.
+
+The profile and layout research originated from full Steam build **27140130**,
+whose executable SHA-256 was:
+
+```text
 2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee
 ```
 
-After the full executable check, normalized machine-code fingerprints identify
-the renderer, projection, vertex/fragment uploads, View builder and two gameplay
-caller functions. The resolver verifies both caller-to-renderer branches, the
-renderer-to-projection branch and renderer-to-View-builder branch. Missing,
-ambiguous or mismatched code stops installation before activation.
+That full-file identity is historical evidence for the camera profile, not a
+current camera-loading gate. The optional native settings UI still requires
+that known original executable profile because it uses fixed RVAs. On another
+profile, camera tracking and saved keyboard/joystick bindings may operate if
+camera validation succeeds, while the native UI stays disabled. Edit the mod
+INI with the game closed when the panel is unavailable.
+
+No updated game binary was supplied for this change. Retaining resolver and
+runtime checks does not establish that every update preserves the camera data
+layout or on-screen behavior. Compatibility must be assessed from the current
+log and a live test on the actual game build.
 
 Matrix hooks activate before the renderer hook can publish a roll context.
 Failure and shutdown disable only this integration's hook targets. The code never
@@ -95,7 +114,7 @@ X right, Y up and Z backward. Pose inputs must be finite and bounded.
 
 ## Provenance and limits
 
-Supported-build layout and executable identity:
+Original profile layout and executable identity:
 
 - [DirtTown-ModLoader state.hpp](https://github.com/masterknack/DirtTown-ModLoader/blob/49344c4e64e2dc19a3f05d0e90328f35616d67ed/src/hook/state.hpp)
 - [DirtTown-ModLoader world_hud_hook.cpp](https://github.com/masterknack/DirtTown-ModLoader/blob/49344c4e64e2dc19a3f05d0e90328f35616d67ed/src/hook/world_hud_hook.cpp)
@@ -116,5 +135,6 @@ synthetic PE/call-graph validation. They do not execute the proprietary game or
 validate live Windows hook behavior. See `VALIDATION.md` for the release results.
 
 Live roll, mirror/lighting behavior and vehicle coverage still need confirmation
-in the supported Windows game. Native aiming and interaction rays are not changed.
+on the actual Windows game build in use. Native aiming and interaction rays are
+not changed.
 On-foot/external views and separate eye-gaze processing remain outside this mod.

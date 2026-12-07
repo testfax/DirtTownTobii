@@ -34,6 +34,7 @@ CameraProvider pose_provider = nullptr;
 void* provider_context = nullptr;
 CameraLogger logger = nullptr;
 std::atomic<bool> ready{false};
+std::atomic<bool> known_ui_profile{false};
 std::atomic<std::uint64_t> applied_frames{0};
 std::atomic<std::uint64_t> roll_projections{0}, roll_views{0};
 CameraAddresses addresses{};
@@ -109,17 +110,17 @@ std::string hash_bytes(std::string_view bytes) {
 std::string executable_hash() {
     std::vector<wchar_t> name(32768);
     const auto count = GetModuleFileNameW(nullptr, name.data(), static_cast<DWORD>(name.size()));
-    if (!count || count >= name.size()) throw std::runtime_error("Cannot find game executable path");
+    if (!count || count >= name.size()) throw std::runtime_error("Cannot find executable path for optional native UI identity");
     HANDLE file = CreateFileW(name.data(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
                               OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-    if (file == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot read game executable to verify build");
+    if (file == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot read executable for optional native UI identity");
     struct Close { HANDLE h; ~Close(){ CloseHandle(h); } } close{file};
     Hash256 hash;
     unsigned char block[65536];
     for (;;) {
         DWORD count_read = 0;
         if (!ReadFile(file, block, sizeof(block), &count_read, nullptr))
-            throw std::runtime_error("Game executable read failed");
+            throw std::runtime_error("Executable read failed while checking optional native UI identity");
         if (!count_read) break;
         hash.update(block, count_read);
     }
@@ -292,14 +293,29 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
     logger = log_callback;
     if (!provider) { log("Cannot install camera hook: missing tracking provider"); return false; }
     if (any_camera_hooks()) { log("Camera hook cannot be reinstalled in this process; restart Dirt Town"); return false; }
+    known_ui_profile.store(false, std::memory_order_release);
     bool activation_attempted = false;
     try {
-        const std::string hash = executable_hash();
-        if (hash != kSupportedExecutableSha256)
-            throw std::runtime_error("Unsupported Dirt Town executable SHA256: " + hash + "; expected Steam build 27140130");
         module_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         const auto image = snapshot_module(module_base);
         addresses = resolve_camera_addresses({image.data(), image.size()}, module_base, hash_bytes);
+        // Camera compatibility depends on the verified functions above. The
+        // old UI adapter still uses fixed addresses, so identify it separately
+        // without rejecting compatible camera code on a changed executable.
+        try {
+            const std::string hash = executable_hash();
+            const bool known = hash == kKnownNativeUiExecutableSha256;
+            known_ui_profile.store(known, std::memory_order_release);
+            if (!known) {
+                log("Optional native UI profile is unknown for executable SHA256: " + hash);
+                log("Camera function verification passed; continuing camera setup without the native controls panel.");
+            }
+        } catch (const std::exception& error) {
+            log(std::string("Optional native UI identity could not be checked: ") + error.what());
+            log("Camera function verification passed; continuing camera setup without the native controls panel.");
+        } catch (...) {
+            log("Optional native UI identity check failed; continuing verified camera setup without the native controls panel.");
+        }
         LARGE_INTEGER frequency{};
         if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0)
             throw std::runtime_error("High-resolution timer unavailable");
@@ -333,7 +349,7 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
         }
         ready.store(true, std::memory_order_release);
         char details[240];
-        std::snprintf(details, sizeof(details), "Desktop cab camera hooks active (yaw/pitch/roll): renderer=0x%X; gameplay callers=0x%X,0x%X; Steam build 27140130 verified",
+        std::snprintf(details, sizeof(details), "Desktop cab camera hooks active (yaw/pitch/roll): renderer=0x%X; gameplay callers=0x%X,0x%X; native function fingerprints and call graph verified",
                       addresses.renderer, addresses.gameplay_callers[0], addresses.gameplay_callers[1]);
         log(details);
         return true;
@@ -351,6 +367,7 @@ void shutdown_camera_hook() {
     // This DLL and its callback context remain resident until normal game exit.
 }
 bool camera_hook_ready() { return ready.load(std::memory_order_acquire); }
+bool known_native_ui_profile() { return known_ui_profile.load(std::memory_order_acquire); }
 std::uint64_t camera_frames_applied() { return applied_frames.load(std::memory_order_relaxed); }
 std::uint64_t camera_roll_projections_applied() { return roll_projections.load(std::memory_order_relaxed); }
 std::uint64_t camera_roll_views_applied() { return roll_views.load(std::memory_order_relaxed); }

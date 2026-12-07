@@ -36,7 +36,7 @@ def main():
     dll = output / 'DirtTownTobii.dll'
     exe = output / 'DirtTownTobii.exe'
     subprocess.run([cxx, *common, '-shared', *includes, *sources, *objects, '-lws2_32', '-lbcrypt', '-luser32', '-ldinput8', '-ldxguid', '-o', str(dll)], check=True)
-    subprocess.run([cxx, *common, '-municode', str(src / 'launcher.cpp'), '-lshell32', '-ladvapi32', '-luser32', '-lcomdlg32', '-lbcrypt', '-o', str(exe)], check=True)
+    subprocess.run([cxx, *common, '-municode', str(src / 'launcher.cpp'), '-lshell32', '-ladvapi32', '-luser32', '-lcomdlg32', '-o', str(exe)], check=True)
     if (root / 'DirtTownTobii.ini').exists(): shutil.copy2(root / 'DirtTownTobii.ini', output / 'DirtTownTobii.ini')
     for file in [dll, exe]:
         imports = subprocess.check_output([str(bin_dir / 'x86_64-w64-mingw32-objdump'), '-p', str(file)], text=True)
@@ -47,6 +47,7 @@ def main():
         print('\n'.join(names))
         (output / (file.name + '.imports.txt')).write_text(imports)
     if args.tests:
+        subprocess.run([cxx, *common, *includes, str(root / 'tests/launcher_session_tests.cpp'), '-o', str(output / 'launcher-session-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/launcher_options_tests.cpp'), '-lshell32', '-o', str(output / 'launcher-options-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/freetrack_tests.cpp'), str(src / 'freetrack_input.cpp'), str(src / 'tracking_input.cpp'), str(src / 'tracking.cpp'), '-lws2_32', '-o', str(output / 'freetrack-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/tracking_input_tests.cpp'), str(src / 'tracking_input.cpp'), str(src / 'freetrack_input.cpp'), str(src / 'tracking.cpp'), '-lws2_32', '-o', str(output / 'tracking-input-tests.exe')], check=True)

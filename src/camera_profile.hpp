@@ -5,7 +5,9 @@
 #include <string_view>
 
 namespace dirt_town_tobii {
-inline constexpr const char* kSupportedExecutableSha256 =
+// Identity of the optional, fixed-RVA native UI adapter. Camera eligibility is
+// decided by resolve_camera_addresses, never by this whole-file identity.
+inline constexpr const char* kKnownNativeUiExecutableSha256 =
     "2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee";
 
 struct CameraAddresses {

@@ -132,8 +132,9 @@ bool foreground() noexcept {
     return pid == GetCurrentProcessId();
 }
 
-// All RVAs and prologues are from the exact full Steam 27140130 profile.
-// ReadProcessMemory guards verification; each target must also be inside .text.
+// These fixed RVAs/prologues belong to the known native UI profile only.
+// install_native_menu must check known_native_ui_profile() before resolving
+// them. ReadProcessMemory guards verification; targets must be inside .text.
 template<class T, std::size_t N>
 bool resolve(T& result, std::uintptr_t base, std::uint32_t text_start,
              std::uint32_t text_size, std::uint32_t rva,
@@ -346,7 +347,7 @@ bool menu_button_detour(const char* label, int style, bool active,
     // The pinned native UI adapter also identifies the game's Settings button
     // by the exact label "settings". Anchor to that shared native button so the
     // in-session Escape menu has the same entry as the main menu. Restrict this
-    // match to callers in the hash-verified game's .text, not other mods or our
+    // match to callers in the verified UI profile's .text, not other mods or our
     // own controls. No unverified pause-menu RVA is needed.
     const bool settings = caller >= game_text_begin && caller < game_text_end &&
         label && std::strcmp(label, "settings") == 0;
@@ -525,7 +526,11 @@ bool install_native_menu(MenuDrawCallback draw, MenuFrameCallback frame,
     if (is_ready.load()) return true;
     log_callback = logger;
     if (!camera_hook_ready()) {
-        log("Tobii settings skipped: the exact game build has not passed camera verification.");
+        log("Tobii settings skipped: the native camera functions have not passed verification.");
+        return false;
+    }
+    if (!known_native_ui_profile()) {
+        log("Tobii controls panel unavailable: this executable has no verified native UI profile. Camera tracking remains active; edit DirtTownTobii.ini with the game closed.");
         return false;
     }
     bool render_created = false, button_created = false;

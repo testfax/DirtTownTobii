@@ -1,81 +1,81 @@
-# Dirt Town Tobii 1.1.0 — Steam launch support
+# Dirt Town Tobii 1.1.1 — Keep Steam game startup independent of tracking
 
-Launch the mod through **Dirt Town's Steam Play button or your existing Steam
-desktop icon**. This release publishes the working Steam launcher and both
-tracking input paths in one complete download.
+**Steam starts Dirt Town before the launcher attempts optional tracking.** A
+missing tracking DLL, loading failure or incompatible camera code is logged
+without a blocking mod-error popup, and the game continues with its normal
+camera. The launcher still waits for the game to exit and returns its exit code.
 
-## Download and install
+## Download and set up Steam
 
-Download **DirtTownTobii.zip** from this release's Assets. It contains the
-prebuilt Windows x64 EXE, DLL and default INI at the top level. Extract it into
-a **new folder**, leaving any older working mod folder in place, for example:
+Download **DirtTownTobii.zip** from this release's Assets. Extract the complete
+ZIP into a **new folder**, preserving your older working copy, for example:
 
 ```text
-C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.0
+C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.1
 ```
 
-To retain custom mod settings and bindings, optionally **copy** the older
-folder's `DirtTownTobii.ini` into this new folder. Leave the original file where
-it is. Otherwise the new copy starts with the supplied defaults.
+The EXE, DLL and default INI are directly inside the ZIP; no build or second
+ZIP is required. To use your custom mod settings and bindings, optionally
+**copy** the older folder's `DirtTownTobii.ini` into the new folder. Leave the
+original file in its original folder.
 
 In **Steam → Dirt Town → Properties → General → Launch Options**, replace
 the previous launch-option text with:
 
 ```text
-"C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.0\DirtTownTobii.exe" %command%
+"C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.1\DirtTownTobii.exe" %command%
 ```
 
-Replace `YOURNAME` and the folder path with the actual location of the extracted
-EXE. Keep the quotation marks and `%command%`. Start your existing OpenTrack
-profile, then launch Dirt Town normally through Steam.
+Replace `YOURNAME` and the folder path with the extracted EXE's actual location.
+Keep the quotation marks and `%command%`. Start your current OpenTrack profile,
+then use Steam's Play button or your usual Steam Dirt Town desktop icon.
 
-These are the current launch instructions. They replace the earlier CMD/REM
-strings and manual launcher startup instructions. No separate shortcut or
-game-launch batch file is required.
+## Compatibility changes
 
-## Changes
+- Remove the old complete-executable SHA-256 gate before game creation in the
+  launcher and before camera resolution in the DLL. A Steam update changing
+  that file hash no longer blocks launching or automatically rejects tracking.
+- Keep the runtime PE checks, masked camera-function fingerprints and required
+  call relationships. If camera validation fails, tracking stays unavailable
+  and Dirt Town remains running.
+- Keep the optional native settings UI limited to its original known executable
+  profile from build **27140130**. It uses fixed RVAs and is not enabled on an
+  unknown profile merely because camera validation passed.
+- On another profile, camera tracking and saved keyboard/joystick bindings can
+  still work when camera validation succeeds. The native Tobii menu and Ctrl+F8
+  panel remain disabled; **close the game and edit the mod INI** to change
+  settings in that case.
+- Retain both OpenTrack UDP and FreeTrack inputs, roll, leaning, the existing
+  binding format, tracking defaults and legacy defaults migration.
 
-- Accept Steam's game executable and arguments, then launch the game directly
-  while preserving its inherited working directory and environment.
-- Forward game argument values with Windows-compatible quoting, including
-  spaces, empty arguments, quotes and trailing backslashes.
-- Wait for the Windows loader before loading the camera DLL and serialize
-  startup so concurrent updated launchers cannot inject the mod simultaneously.
-- Keep the Steam launcher active for the game's lifetime, minimize its console
-  after startup and close automatically when the game exits.
-- Add `DirtTownTobii-launcher.log` beside the mod for startup diagnostics.
-- Publish the previously local UDP + FreeTrack input support. Keep either your
-  existing native Tobii → OpenTrack UDP setup or Game Hub → OpenTrack FreeTrack
-  setup. Both use the same camera controls, including roll and leaning.
-- Replace conflicting current setup instructions with the Steam workflow and
-  a separate-folder installation procedure.
+The launcher retains Steam's supplied game arguments, working directory and
+environment. An invalid executable path or an actual Windows failure to create
+the game process still needs correcting; optional tracking errors are handled
+after the game has started.
 
-This release incorporates the earlier local dual-input build **0.2.4** and
-Steam launcher build **0.2.5**. Tracking defaults and the existing defaults
-migration revision are unchanged.
+## Logs and switching copies
 
-## Switching copies
+Check these files in the new release folder when tracking is unavailable:
 
-Close Dirt Town fully before switching mod folders. To return to an older
-working copy, **clear the 1.1.0 Steam Launch Option first**, then use that older
-copy's existing startup method. Otherwise an older launcher that requests a
-Steam launch would start 1.1.0 again. The original mod folder needs no restore.
+- **DirtTownTobii-launcher.log** — game launch and optional mod-startup status.
+- **DirtTownTobii.log** — camera compatibility, native UI and tracking status.
 
-The separate folder isolates mod settings and logs. It still uses the normal
-Dirt Town game installation and its saves/settings.
+Close Dirt Town fully before switching mod copies. To return to an older
+standalone launcher, clear the 1.1.1 command from Steam's Launch Options first;
+otherwise the older launcher may ask Steam to start this version again. Your
+original mod folder needs no restoration. Both copies use the same normal
+game installation and game saves/settings.
 
-## Compatibility and validation
+## Verification boundary
 
-- **Windows x64; Dirt Town full Steam build 27140130.** The original executable
-  verification remains enabled.
-- The testing user confirmed the Steam launch workflow working on
-  **December 6, 2026**.
-- The launcher has native argument/quoting checks and a Windows x64 build.
-  Existing receiver and integration tests cover UDP/FreeTrack processing.
-- The live confirmation is for that user's startup workflow, not a claim that
-  every tracker, vehicle, Steam Overlay or Cloud combination has been tested.
+The testing user confirmed the **1.1.0 Steam workflow** on December 6, 2026,
+before the reported game update. **No updated game executable was supplied**
+for 1.1.1, so that updated build's tracking behavior has not been verified here.
+Removing the full-file hash gate does not establish compatibility with every
+future update; the camera resolver still has to accept the actual game code.
 
-See the repository's [README](https://github.com/testfax/DirtTownTobii/tree/v1.1.0#readme)
-for current instructions and its [validation record](https://github.com/testfax/DirtTownTobii/blob/v1.1.0/docs/VALIDATION.md)
-for detailed test scope. Report launch problems with both
-`DirtTownTobii-launcher.log` and `DirtTownTobii.log` from the release folder.
+Release-specific build and test evidence is recorded in
+[Validation](https://github.com/testfax/DirtTownTobii/blob/v1.1.1/docs/VALIDATION.md)
+and its versioned build receipt. The
+[README](https://github.com/testfax/DirtTownTobii/tree/v1.1.1#readme) contains the
+current Steam setup, tracking configuration and INI/panel behavior.

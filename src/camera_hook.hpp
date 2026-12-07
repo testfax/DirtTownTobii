@@ -11,13 +11,17 @@ struct CameraOffset {
 using CameraProvider = CameraOffset (*)(void* context, double now_seconds, double dt_seconds);
 using CameraLogger = void (*)(const char* message);
 
-// Windows x64. Installs desktop camera/matrix hooks for the verified Steam build.
+// Windows x64. Installs desktop camera/matrix hooks only after the native
+// function fingerprints and their call graph have been verified.
 // The provider is invoked on the rendering thread once per gameplay render.
 // It must be fast and must not throw. Original game rendering always runs once.
 bool install_camera_hook(CameraProvider provider, void* context, CameraLogger logger);
 // Disable the hook. The DLL and provider context must stay loaded until game exit.
 void shutdown_camera_hook();
 bool camera_hook_ready();
+// True only when the optional native UI's fixed-RVA profile matches this
+// executable. An unknown identity never prevents camera verification/setup.
+bool known_native_ui_profile();
 std::uint64_t camera_frames_applied();
 std::uint64_t camera_roll_projections_applied();
 std::uint64_t camera_roll_views_applied();
