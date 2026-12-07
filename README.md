@@ -2,6 +2,13 @@
 
 Head tracking for Dirt Town on Windows 64-bit: look around, tilt and lean in the cab.
 
+# Updating the Mod
+To keep everything:
+1. Close Dirt Town and the launcher.
+2. Copy your existing DirtTownTobii.ini somewhere safe.
+3. Extract the new ZIP into the same mod folder and replace the files.
+4. Copy your saved INI back, replacing the newly extracted one before launching.
+5. 
 ## Downloads
 
 | Download | What to install |
