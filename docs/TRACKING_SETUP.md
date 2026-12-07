@@ -1,9 +1,9 @@
-# Tracking setup — Dirt Town Tobii 1.1.2
+# Tracking setup — Dirt Town Tobii 1.1.3
 
-**Keep an already working OpenTrack profile.** Version 1.1.2 accepts both
+**Keep an already working OpenTrack profile.** Version 1.1.3 accepts both
 OpenTrack UDP and **FreeTrack 2.0 Enhanced** output. Start tracking, then launch
 Dirt Town through its normal Steam Play button or Steam desktop icon using the
-[1.1.2 Steam Launch Options setup](../README.md#install-and-launch-through-steam).
+[1.1.3 Steam Launch Options setup](../README.md#install-and-launch-through-steam).
 
 | Connection | Tracking software | OpenTrack Input | OpenTrack Output |
 |---|---|---|---|
@@ -90,7 +90,7 @@ For an already tuned Game Hub profile:
 - Adjust one application's sensitivity or filtering at a time. The mod's
   camera limits and toggle/recenter controls still apply.
 
-These are optional tuning choices, not automatic changes made by 1.1.2.
+These are optional tuning choices, not automatic changes made by 1.1.3.
 
 ## Automatic source selection
 
@@ -122,9 +122,10 @@ condition in the tracking software or toggle the mod off with **F10**.
 
 ## Camera controls and bindings
 
-Version 1.1.2 includes camera and native UI profiles for Steam builds **27184849**
-and **27140130**. When the UI profile verifies, press **Esc → Tobii**, beside
-**Settings**, or **Ctrl+F8**. The main menu has the same entry. If mouse capture
+Version 1.1.3 retains camera and native UI profiles for Steam builds **27184849**
+and **27140130**. When the UI profile verifies, press **Esc → Tobii** or **Ctrl+F8**.
+On 27184849, Tobii is appended after **Open Dumps Folder**, preserving the native
+button positions. The main menu also has a Tobii entry. If mouse capture
 prevents using the panel, open Esc first.
 
 On an unrecognized game build, this native UI is disabled. If the camera code validates,
@@ -205,11 +206,11 @@ The profiles and receiver implementation were checked against
 - [UDP output](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/proto-udp/ftnoir_protocol_ftn.cpp) and [protocol](https://github.com/opentrack/opentrack/wiki/UDP-Protocol)
 - [Tracker 6 game support](https://help.tobii.com/hc/en-us/articles/53614743776145-Which-games-work-with-Tobii-Tracker-6)
 
-Version 1.1.2 adds camera and native UI profiles for Steam build **27184849**
-and retains **27140130**. It preserves the game-first Steam startup and camera
+Version 1.1.3 fixes Escape-menu button placement while retaining the camera
+and native UI profiles for Steam builds **27184849** and **27140130**. It preserves the game-first Steam startup and camera
 PE, function-fingerprint and call-relationship checks. The native settings UI
 requires one of its known executable profiles; camera tracking may work without it.
 
-The new profile was ported from upstream research. Live Windows/game/tracker
-testing was not available, and Game Hub feed activation for Dirt Town remains
+Live post-fix Windows/game/tracker testing was not available, and Game Hub
+feed activation for Dirt Town remains
 unverified. Current and historical test scope is in [Validation](VALIDATION.md).
