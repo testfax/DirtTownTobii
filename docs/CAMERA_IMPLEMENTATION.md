@@ -59,7 +59,7 @@ No frame work allocates matrix storage on the heap. Tracking, camera and matrix
 counters are atomic; the first successful projection and primary-view update are
 reported once through the existing asynchronous logger.
 
-## Runtime camera verification in 1.1.1
+## Runtime camera verification in 1.1.2
 
 The full Windows x64 Steam game no longer has to match the old complete-file
 SHA-256 before camera resolution is attempted. Game startup also occurs before
@@ -73,24 +73,22 @@ caller-to-renderer branches, the renderer-to-projection branch and the
 renderer-to-View-builder branch. Missing, ambiguous or mismatched code stops
 camera activation. There is no force-address path.
 
-The profile and layout research originated from full Steam build **27140130**,
-whose executable SHA-256 was:
+Version 1.1.2 includes coherent camera profiles for Steam builds **27184849**
+and **27140130**. A profile supplies its function fingerprints, call operands
+and Sim layout together; mixed or ambiguous matches reject camera activation.
+For 27184849, the two caller operands are `Play1+0x258` and `Play2+0x293`
+(return addresses `+0x25C` and `+0x297`); renderer-to-projection and
+renderer-to-View-builder operands are `+0x7CE` and `+0x4008`.
 
-```text
-2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee
-```
+The optional native settings UI has separate known-executable profiles for
+both builds. Whole-file identity selects that fixed-RVA UI adapter; it is not
+a camera-loading gate. An unrecognized identity skips native UI hooks while
+camera tracking and saved bindings may still operate if camera validation
+succeeds. Edit the mod INI with the game closed when the panel is unavailable.
 
-That full-file identity is historical evidence for the camera profile, not a
-current camera-loading gate. The optional native settings UI still requires
-that known original executable profile because it uses fixed RVAs. On another
-profile, camera tracking and saved keyboard/joystick bindings may operate if
-camera validation succeeds, while the native UI stays disabled. Edit the mod
-INI with the game closed when the panel is unavailable.
-
-No updated game binary was supplied for this change. Retaining resolver and
-runtime checks does not establish that every update preserves the camera data
-layout or on-screen behavior. Compatibility must be assessed from the current
-log and a live test on the actual game build.
+The new profile was ported from upstream research. Live Windows/game/tracker
+testing was not available. Runtime checks and source agreement do not establish
+on-screen behavior or compatibility with every future update.
 
 Matrix hooks activate before the renderer hook can publish a roll context.
 Failure and shutdown disable only this integration's hook targets. The code never
@@ -99,12 +97,12 @@ have been entered remains resident until game exit.
 
 ## Native state and units
 
-| Field | Offset | Required value |
-|---|---|---|
-| Camera mode | `Sim+0x33EE0` | `1`, cab |
-| Active machine index | `Sim+0x1506C` | Nonnegative sane index |
-| Player mode | `Sim+0x15070` | `2`, seated |
-| Render dimensions | `renderer+0x140`, `+0x144` | Positive sane width/height for roll culling |
+| Field | Steam 27140130 | Steam 27184849 | Required value |
+|---|---|---|---|
+| Camera mode | `Sim+0x33EE0` | `Sim+0x345C0` | `1`, cab |
+| Active machine index | `Sim+0x1506C` | `Sim+0x152EC` | Nonnegative sane index |
+| Player mode | `Sim+0x15070` | `Sim+0x152F0` | `2`, seated |
+| Render dimensions | `renderer+0x140`, `+0x144` | Same | Positive sane width/height for roll culling |
 
 `ReadProcessMemory` checks these state reads and the camera copy. The camera
 argument contains four doubles (XYZ plus a preserved lane), then floats yaw,
@@ -114,7 +112,13 @@ X right, Y up and Z backward. Pose inputs must be finite and bounded.
 
 ## Provenance and limits
 
-Original profile layout and executable identity:
+Steam 27184849 profile sources:
+
+- [DirtTown-ModLoader native UI/layout source](https://github.com/masterknack/DirtTown-ModLoader/tree/2b103dc8e26f9a209c84fc4f4c4b103bef62deaf)
+- [Camera fingerprints](https://github.com/ecke101/dirttown-vr-mod/blob/50b07c797ac50411b4b8cdc9c1d46d8120bea439/vr/game_signatures.inc)
+- [Camera profile, call operands and layout](https://github.com/ecke101/dirttown-vr-mod/blob/50b07c797ac50411b4b8cdc9c1d46d8120bea439/vr/game_builds.cpp)
+
+Original 27140130 profile layout and executable identity:
 
 - [DirtTown-ModLoader state.hpp](https://github.com/masterknack/DirtTown-ModLoader/blob/49344c4e64e2dc19a3f05d0e90328f35616d67ed/src/hook/state.hpp)
 - [DirtTown-ModLoader world_hud_hook.cpp](https://github.com/masterknack/DirtTown-ModLoader/blob/49344c4e64e2dc19a3f05d0e90328f35616d67ed/src/hook/world_hud_hook.cpp)

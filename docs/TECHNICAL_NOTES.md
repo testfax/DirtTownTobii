@@ -1,6 +1,6 @@
 # Implementation and compatibility
 
-## Steam launch integration in 1.1.1
+## Steam launch integration in 1.1.2
 
 The supported startup workflow is Steam's normal Play button or desktop game
 icon, with the quoted path to this launcher followed by `%command%` in the
@@ -58,8 +58,8 @@ rendering call sites, reads the camera profile's camera mode and occupied-vehicl
 state, and applies a head offset to a 56-byte local copy of the renderer's camera
 argument. The renderer is called exactly once. The stored game camera and game
 inputs are not written. The filter and camera composition are independent of
-accumulated frame count. Native-menu hooks are separate and remain gated by
-the original known executable profile.
+accumulated frame count. Native-menu hooks are separate and require a matching known executable/UI
+profile for Steam build 27140130 or 27184849.
 
 Offsets are composed in the native camera's local basis. Source translation is
 in centimetres and converted to metres; angles are degrees and converted to the
@@ -85,34 +85,40 @@ camera reference below; it is an independently built desktop integration.
 
 ## Game and camera compatibility
 
-The target is the full Windows x64 Steam game, app **5275590**. Version 1.1.1
-removes two complete-executable hash gates: one before game creation in the
-launcher and one before camera resolution in the DLL. A file changing after a
-Steam update is no longer, by itself, a reason to block game startup or reject
-the camera path.
+The target is the full Windows x64 Steam game, app **5275590**. Version 1.1.2
+includes camera and native UI profiles for **27184849** and retains **27140130**.
+The game-first launch behavior introduced in 1.1.1 is unchanged: neither game
+creation nor camera resolution requires a whole-executable hash match.
 
-The runtime camera resolver still validates PE structure and executable
-sections, normalized/masked SHA-256 fingerprints of camera-related functions,
-and the required caller-to-renderer, renderer-to-projection and
-renderer-to-View-builder relationships. Missing, ambiguous or mismatched code
-rejects camera activation. This is guarded compatibility with the existing
-camera profile, not blind use of old addresses on any executable.
+The camera resolver validates PE structure and executable sections, normalized/
+masked SHA-256 function fingerprints, and all four required caller-to-renderer,
+renderer-to-projection and renderer-to-View-builder relationships. Functions,
+call operands and Sim layout must belong to one coherent profile. Missing,
+ambiguous or mixed profile matches reject camera activation.
 
-The profile's layout evidence originates from full Steam build **27140130**:
+| Camera state | Steam 27140130 | Steam 27184849 |
+|---|---|---|
+| Camera mode, cab = 1 | `Sim+0x33EE0` | `Sim+0x345C0` |
+| Active vehicle index | `Sim+0x1506C` | `Sim+0x152EC` |
+| Player mode, seated = 2 | `Sim+0x15070` | `Sim+0x152F0` |
 
-- Original executable SHA-256:
-  `2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee`.
-- Camera mode `Sim+0x33EE0`, active vehicle index `Sim+0x1506C`, player mode
-  `Sim+0x15070`; cab mode is `1`, seated player mode is `2`.
-- Runtime reads and camera/renderer size and value checks retain their existing
-  bounds. The existing native layouts have not been proven on an arbitrary
-  updated binary merely by removing the whole-file hash check.
+NativeCamera remains 56 bytes. Renderer dimensions remain at `0x140`/`0x144`,
+and the View block remains `0x850` bytes, with VP/inverse VP/view at `0`/`64`/`192`.
+Runtime read, size and value checks still apply.
 
-The original file hash remains relevant to the optional fixed-RVA native UI
-profile. Unknown executable profiles skip the native menu/cursor integration;
-they may use validated camera tracking and their saved bindings without that UI.
-No copy of the user's updated game binary was supplied for this release, so its
-specific camera compatibility and on-screen behavior remain unverified.
+Whole-file identity selects the optional fixed-RVA UI profile only:
+
+- **27140130:** `2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee`.
+- **27184849:** `7de2c8575898322ab337147cba25dfff372b83295862123b93fe945a0c8ca140`.
+
+Each UI profile has its own verified native targets, call operands and cursor
+patterns. An unrecognized identity skips menu/cursor integration; validated
+camera tracking and saved bindings can operate without it. Edit the mod INI
+with the game closed when the panel is unavailable.
+
+The 27184849 profiles were ported from the pinned sources below. Live Windows
+game/tracker testing was not available; source agreement and portable tests do
+not establish on-screen behavior or compatibility with every future update.
 
 The game executable is read for verification and is never modified on disk.
 The launcher attempts to load only the adjacent mod DLL into the selected Dirt
@@ -121,7 +127,7 @@ does not elevate permissions, change autostart or modify controller configuratio
 
 ## Tracking input
 
-Version 1.1.1 retains two OpenTrack outputs selected automatically. The original supplied
+Version 1.1.2 retains two OpenTrack outputs selected automatically. The original supplied
 profile uses native Tobii input, which subscribes to Tobii's head-pose stream,
 and the documented 48-byte OpenTrack UDP output format:
 six little-endian IEEE-754 doubles, x/y/z centimetres then yaw/pitch/roll degrees.
@@ -179,23 +185,24 @@ binary that has not been supplied or tested.
 
 ## Optional native controls and saved input bindings
 
-The panel uses fixed-RVA native UI functions from the original full-build SDK
-profile. This optional integration still requires the known original executable
-identity, then verifies 23 UI entry points, the main-menu Quit call branch and
-the unique ImGui Render signature. An unknown executable profile skips these
-UI hooks even when its camera fingerprints validate. Camera updates and saved
-keyboard/joystick bindings remain available independently when the camera path
-initializes; settings can be edited in the mod INI with the game closed.
+The panel uses fixed-RVA native UI functions selected by the known executable
+identity for Steam build 27140130 or 27184849. That identity must agree with
+the resolved camera profile. It verifies the selected profile's UI entry points,
+main-menu Quit call branch and ImGui Render signature. An
+unrecognized identity skips these hooks even when camera fingerprints validate.
+Camera updates and saved keyboard/joystick bindings remain available when the
+camera path initializes; edit the mod INI with the game closed if needed.
 
-On the known profile, the Tobii entry attaches to the native Settings button in the main and
-in-session Escape menus. This uses the verified native button function and its
-Settings label, with the caller constrained to the verified game text section
-and a valid UI context; no unverified pause-menu RVA is introduced. Entry
-insertion is deduplicated per frame/context, and the verified main-menu Quit
-call remains a fallback. The panel is separate from the built-in CAMERA section;
-no verified extension point for appending to that section was found.
+On either verified profile, the Tobii entry attaches to the native Settings
+button in the main and in-session Escape menus. This uses the verified native
+button function and its Settings label, with the caller constrained to the
+verified game text section and a valid UI context. The verified main-menu Quit
+call remains a fallback. Build 27184849 also has an independently verified
+Escape-menu fallback at the dumps-folder row; failure of this optional check
+leaves the other entry points available. All three anchors share per-frame/
+context deduplication. The panel remains separate from Controls → CAMERA.
 
-The optional cursor hook uses the SDK's two unique mouse-focus/grab signatures
+The optional cursor hook uses the selected profile's mouse-focus/grab signatures
 and cross-checks their branch target and SDL thunk. It clears the focus bit only
 at the exact gameplay mouse-mode call site while this panel is open. The game
 then performs its own relative-mouse switch. Other window-flag callers and
@@ -280,18 +287,16 @@ reported later. This intentionally avoids delaying a frame to preserve a log.
 
 ## Reference sources
 
-1. [DirtTown-ModLoader](https://github.com/masterknack/DirtTown-ModLoader), MIT,
-   commit `49344c4e64e2dc19a3f05d0e90328f35616d67ed`.
-   Its `src/hook/world_hud_hook.cpp`, `src/hook/state.hpp` and
-   `src/hook/script_host.cpp` document the full-game camera and player layout,
-   SHA-256 and camera-mode enum. The public SDK exposes camera reads; the render
-   adapter in this project supplies the camera write functionality.
-2. [Native camera research](https://github.com/ecke101/dirttown-vr-mod), MIT,
-   commit `20c27983a4f9108086aea737054da3559f1773e7`.
-   Function fingerprints, the PE resolver approach, native camera layout,
-   gameplay call sites and uniform-layout research inform the desktop adapter.
-   No VR session, stereo rendering or VR runtime is included. The original license is retained in
-   `licenses/CameraResearch-MIT.txt`.
+1. [DirtTown-ModLoader](https://github.com/masterknack/DirtTown-ModLoader/tree/2b103dc8e26f9a209c84fc4f4c4b103bef62deaf), MIT,
+   commit `2b103dc8e26f9a209c84fc4f4c4b103bef62deaf` supplies the 27184849 native
+   UI/cursor profile. Original 27140130 layout/UI research came from
+   `49344c4e64e2dc19a3f05d0e90328f35616d67ed`.
+2. [Native camera research](https://github.com/ecke101/dirttown-vr-mod/tree/50b07c797ac50411b4b8cdc9c1d46d8120bea439), MIT,
+   commit `50b07c797ac50411b4b8cdc9c1d46d8120bea439` supplies the 27184849
+   function fingerprints, call relationships and native layout. The original
+   27140130 profile came from `20c27983a4f9108086aea737054da3559f1773e7`.
+   This desktop adapter includes no VR session or stereo rendering. The license
+   is retained in `licenses/CameraResearch-MIT.txt`.
 3. [OpenTrack 2026.1.0](https://github.com/opentrack/opentrack/releases/tag/opentrack-2026.1.0).
    `tracker-tobii`, `proto-udp`, `logic/main-settings.hpp` and
    `options/globals.cpp` were checked for the Tobii input, packet and profile
