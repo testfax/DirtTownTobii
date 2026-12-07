@@ -134,9 +134,9 @@ buttons or hats. Close Dirt Town before editing its INI to change those settings
 when the panel is unavailable.
 
 Where available, the panel controls yaw, pitch, roll, center stabilization, jitter reduction,
-auto-center, leaning, input scale and position dead zones. For the full defaults
-table and binding instructions, see
-[the README controls reference](../README.md#in-game-controls).
+auto-center, leaning, input scale and position dead zones. See the
+[default settings](../DirtTownTobii.ini) and
+[controls and binding instructions](../README.md#in-game-controls).
 
 Roll sensitivity defaults to **1.00×**, with a **30°** limit. Advanced controls
 include inversion and a **0–60°** roll limit. Setting sensitivity or the limit
