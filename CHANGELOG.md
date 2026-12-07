@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.1.1
+
+- Start Steam's supplied game executable before optional mod-startup checks.
+  Missing DLLs, loading failures and incompatible camera code are logged as
+  tracking unavailable while the game continues. Optional mod failures no
+  longer display a blocking popup or prevent the wrapper from tracking game
+  lifetime and returning the game's exit code.
+- Remove the old full-executable SHA-256 requirement from the launcher and
+  camera path. Retain runtime PE checks, masked camera-function fingerprints
+  and required call relationships before enabling the camera hooks.
+- Keep the optional fixed-RVA native UI restricted to its original known
+  executable profile. On another profile, validated camera tracking and saved
+  keyboard/joystick bindings can operate without the native panel; settings
+  can be edited in the INI while the game is closed.
+- Update current Steam installation instructions to use a separate 1.1.1
+  folder, preserving the older copy and the existing tracking configuration.
+
+No updated game executable was supplied for this change. The earlier user
+confirmation applies to the 1.1.0 Steam workflow, not to camera compatibility
+with the newly updated game. See docs/VALIDATION.md for release-specific tests.
+
 ## 1.1.0 — 2026-12-06
 
 - Launch through the existing Steam Play button or desktop game icon using the
@@ -83,8 +104,7 @@ not change head-neutral recentering into a native vehicle-forward reset.
 - Add a Steady view preset: 1.50x yaw/pitch with inversion retained, 0.50-degree
   center stabilization and jitter reduction, 120ms smoothing, with auto-center,
   leaning and focus recentering off. Preserve bindings and other settings.
-- Keep existing INI files and OpenTrack profiles compatible. Replace only the
-  EXE and DLL when updating an existing installation.
+- Keep existing INI files and OpenTrack profiles compatible.
 
 These changes address identified blocking and timing problems following the
 tester reports of wandering and intermittent freezes. Automated checks and a
