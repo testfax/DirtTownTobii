@@ -1,11 +1,19 @@
-DIRT TOWN TOBII 1.1.1
+DIRT TOWN TOBII 1.1.2
 
-INSTALL IN A SEPARATE FOLDER
+UPDATING AN EXISTING COPY
+
+1. Close Dirt Town and the launcher.
+2. Copy your existing DirtTownTobii.ini somewhere safe.
+3. Extract the new ZIP into the same mod folder and replace the files.
+4. Copy your saved INI back before launching. Keep your existing Steam option
+   if the launcher path has not changed.
+
+FIRST-TIME INSTALL OR SEPARATE COPY
 
 1. Close Dirt Town and any open mod launcher windows.
 2. Extract the whole ZIP into a NEW folder, for example:
 
-   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.1
+   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.2
 
    Replace YOURNAME with your Windows account folder name. The EXE, DLL and
    INI should be directly inside that folder. No build or second ZIP is needed.
@@ -19,7 +27,7 @@ SET THE STEAM LAUNCH OPTION
 Open Steam -> Library -> Dirt Town -> Properties -> General -> Launch Options.
 Replace the existing launch-option text with this single line:
 
-"C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.1\DirtTownTobii.exe" %command%
+"C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.2\DirtTownTobii.exe" %command%
 
 Replace YOURNAME and the folder path with the actual location of the extracted
 EXE. Keep the quotes and the final %command% exactly as shown.
@@ -47,20 +55,21 @@ OpenTrack profile does not need reinstalling.
 
 IN-GAME CONTROLS
 
-When the original native UI profile is verified, Esc -> Tobii (beside Settings)
+Version 1.1.2 includes camera and native UI profiles for Steam builds 27184849
+and 27140130. When the UI profile verifies, Esc -> Tobii (beside Settings)
 or Ctrl+F8 opens the controls panel. Changes save to this folder's INI; wait
 for the panel's Saved status.
 
-On another game build, the native panel is disabled. Camera tracking and saved
+On an unrecognized game build, the native panel is disabled. Camera tracking and saved
 keyboard/joystick bindings can still work if camera validation passes. F9 is
 the default recenter key; F10 toggles tracking. To adjust settings without the
 panel, CLOSE THE GAME and edit this folder's DirtTownTobii.ini, then relaunch.
 
-SWITCH BACK TO YOUR WORKING COPY
+SWITCH TO AN OLDER SEPARATE COPY
 
-Close Dirt Town. CLEAR the 1.1.1 command from Steam's Launch Options, then
+If you kept an older copy in a separate folder, close Dirt Town. CLEAR the 1.1.2 command from Steam's Launch Options, then
 start your older working copy as before. Older launchers ask Steam to start
-the game, so leaving the 1.1.1 command configured would start this copy again.
+the game, so leaving the 1.1.2 command configured would start this copy again.
 Your original mod folder needs no file restoration or replacement.
 
 LOGS
@@ -74,9 +83,8 @@ GAME UPDATE BEHAVIOR
 For the full Windows x64 Steam game, the old complete-executable hash no longer
 blocks launching or camera loading. Camera code and layout checks still apply.
 If those checks fail, the game continues with its normal camera. The optional
-native menu still needs the original verified UI profile from build 27140130.
-The separate mod folder uses the normal game installation and saves.
+native menu requires a matching UI profile for build 27184849 or 27140130.
+The mod uses the normal game installation and saves.
 
-The user confirmed the 1.1.0 Steam workflow on December 6, 2026. That was before
-the reported game update. No updated game executable was supplied here, so
-tracking on that exact update is not yet verified. See docs\VALIDATION.md.
+The new profile is based on upstream camera and native UI research. Live
+Windows game/tracker testing was not available. See docs\VALIDATION.md.

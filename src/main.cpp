@@ -439,7 +439,7 @@ DWORD WINAPI initialize(void*) {
         g_directory = module_directory();
         if (g_directory.empty()) { signal_result(false); return 1; }
         initialize_async_log(g_directory);
-        log_message("DirtTownTobii 1.1.1 starting. Automatic UDP and FreeTrack tracking input.");
+        log_message("DirtTownTobii 1.1.2 starting. Automatic UDP and FreeTrack tracking input.");
         auto runtime = std::make_unique<Runtime>();
         bool defaults_updated = false;
         runtime->settings = load_settings(defaults_updated);

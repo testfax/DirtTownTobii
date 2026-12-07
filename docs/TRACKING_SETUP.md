@@ -1,9 +1,9 @@
-# Tracking setup — Dirt Town Tobii 1.1.1
+# Tracking setup — Dirt Town Tobii 1.1.2
 
-**Keep an already working OpenTrack profile.** Version 1.1.1 accepts both
+**Keep an already working OpenTrack profile.** Version 1.1.2 accepts both
 OpenTrack UDP and **FreeTrack 2.0 Enhanced** output. Start tracking, then launch
 Dirt Town through its normal Steam Play button or Steam desktop icon using the
-[1.1.1 Steam Launch Options setup](../README.md#install-and-launch-through-steam).
+[1.1.2 Steam Launch Options setup](../README.md#install-and-launch-through-steam).
 
 | Connection | Tracking software | OpenTrack Input | OpenTrack Output |
 |---|---|---|---|
@@ -90,7 +90,7 @@ For an already tuned Game Hub profile:
 - Adjust one application's sensitivity or filtering at a time. The mod's
   camera limits and toggle/recenter controls still apply.
 
-These are optional tuning choices, not automatic changes made by 1.1.1.
+These are optional tuning choices, not automatic changes made by 1.1.2.
 
 ## Automatic source selection
 
@@ -102,7 +102,7 @@ If the selected source stops updating for the configured timeout, normally
 when sources change, with normal smoothing.
 
 The DLL log identifies **UDP** or **FreeTrack** as the current source. The
-panel shows it too when the original native UI profile is available.
+panel shows it too when a supported native UI profile is available.
 For an intentional switch, stop the current OpenTrack output and start the
 other profile. Use one active output during normal play.
 
@@ -122,11 +122,12 @@ condition in the tracking software or toggle the mod off with **F10**.
 
 ## Camera controls and bindings
 
-When the original native UI profile is verified, press **Esc → Tobii**, beside
+Version 1.1.2 includes camera and native UI profiles for Steam builds **27184849**
+and **27140130**. When the UI profile verifies, press **Esc → Tobii**, beside
 **Settings**, or **Ctrl+F8**. The main menu has the same entry. If mouse capture
 prevents using the panel, open Esc first.
 
-On another game build, this native UI is disabled. If the camera code validates,
+On an unrecognized game build, this native UI is disabled. If the camera code validates,
 camera tracking and existing saved bindings remain available. **F9** is the
 default recenter key and **F10** toggles tracking; **Head Tracking (Hold)** starts
 unbound. Saved bindings can use keyboard chords, extra mouse buttons, joystick
@@ -204,14 +205,11 @@ The profiles and receiver implementation were checked against
 - [UDP output](https://github.com/opentrack/opentrack/blob/opentrack-2026.1.0/proto-udp/ftnoir_protocol_ftn.cpp) and [protocol](https://github.com/opentrack/opentrack/wiki/UDP-Protocol)
 - [Tracker 6 game support](https://help.tobii.com/hc/en-us/articles/53614743776145-Which-games-work-with-Tobii-Tracker-6)
 
-The testing user confirmed the 1.1.0 Steam startup workflow on December 6, 2026,
-before the reported Steam game update. Version 1.1.1 starts the game before
-optional tracking checks and leaves it running if tracking cannot initialize.
-It removes the whole-executable hash requirement from the camera path while
-retaining PE, function-fingerprint and call-relationship validation.
+Version 1.1.2 adds camera and native UI profiles for Steam build **27184849**
+and retains **27140130**. It preserves the game-first Steam startup and camera
+PE, function-fingerprint and call-relationship checks. The native settings UI
+requires one of its known executable profiles; camera tracking may work without it.
 
-No updated game executable was supplied here. Those guards do not establish
-that every future update or every tracker/Game Hub configuration will work.
-The native settings UI remains limited to the original known profile; camera
-tracking may work without it. Current and historical test scope is recorded in
-[Validation](VALIDATION.md).
+The new profile was ported from upstream research. Live Windows/game/tracker
+testing was not available, and Game Hub feed activation for Dirt Town remains
+unverified. Current and historical test scope is in [Validation](VALIDATION.md).

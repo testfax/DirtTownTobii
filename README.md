@@ -1,9 +1,11 @@
-# Dirt Town Tobii 1.1.1
+# Dirt Town Tobii 1.1.2
 
 ## Currently there is no Official Dirt Town Mod support, so modders are making it happen anyway they can.
 
 
 Head tracking for Dirt Town on Windows 64-bit: look around, tilt and lean in the cab.
+
+1.1.2 adds camera and Tobii panel support for Steam build **27184849**, while retaining **27140130**.
 
 # Updating the Mod
 To keep everything:
@@ -24,14 +26,14 @@ To keep everything:
 1. Close Dirt Town. Extract the **whole mod ZIP** into a new folder, keeping your older working copy. Example:
 
    ```text
-   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.1
+   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.2
    ```
 
 2. To keep your mod settings and bindings, copy your old `DirtTownTobii.ini` into the new folder.
 3. Open **Steam → Library → Dirt Town → Properties → General → Launch Options**. Enter:
 
    ```text
-   "C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.1\DirtTownTobii.exe" %command%
+   "C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.2\DirtTownTobii.exe" %command%
    ```
 
    Use your actual folder path. Keep the quotes and `%command%`.

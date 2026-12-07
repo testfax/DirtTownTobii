@@ -1,6 +1,71 @@
 # Build and validation record
 
-## Current release: 1.1.1
+## Current release: 1.1.2
+
+Version 1.1.2 adds camera and native Tobii panel profiles for Steam build
+**27184849**, retaining **27140130**. Camera fingerprints, call operands and
+Sim offsets are selected as one coherent profile; native UI/cursor profiles
+remain tied to their known executable identities. Steam launch/session behavior,
+settings values, binding format and OpenTrack profiles are unchanged.
+
+### Source checks
+
+The new native UI profile uses DirtTown-ModLoader commit
+[`2b103dc8e26f9a209c84fc4f4c4b103bef62deaf`](https://github.com/masterknack/DirtTown-ModLoader/tree/2b103dc8e26f9a209c84fc4f4c4b103bef62deaf).
+The camera profile uses ecke101's camera research commit
+[`50b07c797ac50411b4b8cdc9c1d46d8120bea439`](https://github.com/ecke101/dirttown-vr-mod/tree/50b07c797ac50411b4b8cdc9c1d46d8120bea439).
+Independent source comparison matched all 11 camera size/hash/mask entries,
+all 49 old/new UI targets/calls and all four cursor patterns to those pinned
+sources.
+
+### 1.1.2 automated verification
+
+All **12 portable suites passed**. The ten suites outside the
+camera resolver used `-O2 -std=c++20 -pthread -Wall -Wextra -Werror -pedantic`.
+
+| Native suite | Result |
+|---|---|
+| Tracking | 368 checks passed |
+| UDP-to-camera integration | 294 checks passed |
+| Combined tracking input | 68 checks passed |
+| FreeTrack | 118 checks passed |
+| Settings | 235 checks passed |
+| Hotkeys | 53 checks passed |
+| Tracking clock | 38 checks passed |
+| Asynchronous input | 44 checks passed |
+| Launcher options/quoting | 82 checks passed |
+| Launcher session | 17 checks passed |
+| Camera/resolver | Passed; cases below |
+| Native UI profiles | 117 checks passed |
+
+The camera suite passed composition, desktop roll/inverse/view matrices,
+aspect/depth preservation, primary/mirror routing, culling and 10,000-frame
+no-drift tests. Resolver coverage includes coherent 27140130/27184849 profiles
+and Sim layouts, unrelated build changes, relocation, all four call edges,
+mixed/ambiguous profile rejection and invalid inputs.
+
+The native UI suite covers profile bytes/bounds, unknown and mixed builds,
+Render-signature uniqueness, cursor call/branch mismatches, optional Escape
+fallback failure and menu-entry deduplication.
+
+The **Windows x64 EXE, DLL and all 12 Windows test executables compiled
+successfully**, with build exit code 0. Import inspection found normal
+Windows/UCRT imports only and no external compiler runtime dependency.
+The Windows test executables were **compiled, not run**. The versioned
+`BUILD_RECEIPT.json` records final source/binary hashes and test scope.
+
+### Live-test limits
+
+The Windows game and physical tracker were unavailable. This release does not
+claim a live test of the new Tobii button, camera movement, cursor interaction
+or arbitrary future game builds. Portable profile tests and upstream agreement
+do not replace those checks. Earlier user confirmation belongs to 1.1.0, not
+to this newly ported profile.
+
+## Historical 1.1.1 validation
+
+The following results and original-profile restrictions describe 1.1.1, before
+the 27184849 camera and UI profiles were added in 1.1.2.
 
 ### Game startup and optional tracking
 
@@ -64,7 +129,7 @@ below belongs to **1.1.0**, before the reported game update.
 
 The release receipt, `BUILD_RECEIPT.json`, identifies the source/binary hashes
 and the tests executed for its stated version. Only results explicitly marked
-**1.1.1** establish this release's automated verification; all result counts
+**1.1.1** establish that release's automated verification; all result counts
 under historical headings below apply to those older versions. The ZIP's
 checksum is in its accompanying `.sha256` file.
 

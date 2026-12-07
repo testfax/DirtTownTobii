@@ -34,7 +34,7 @@ CameraProvider pose_provider = nullptr;
 void* provider_context = nullptr;
 CameraLogger logger = nullptr;
 std::atomic<bool> ready{false};
-std::atomic<bool> known_ui_profile{false};
+std::atomic<GameBuild> known_ui_profile{GameBuild::Unknown};
 std::atomic<std::uint64_t> applied_frames{0};
 std::atomic<std::uint64_t> roll_projections{0}, roll_views{0};
 CameraAddresses addresses{};
@@ -231,14 +231,15 @@ void render_hook(void* renderer, void* command, void* world, const void* camera,
         const double dt = previous ? std::clamp(now - previous, 0.0, 0.1) : 1.0 / 60.0;
         previous = now;
         const CameraOffset offset = pose_provider(provider_context, now, dt);
-        // Verified DirtTown-ModLoader full-build Sim fields: cab mode is 1.
+        // Sim fields come from the same verified profile as the renderer.
+        // The supported full builds use cab mode 1 and vehicle player mode 2.
         // The provider still ticks outside the cab so recenter/toggle/status work.
         std::int32_t mode = -1, seat = -1, player_mode = -1;
         NativeCamera source{};
         if (offset.active && game_has_focus() &&
-            read_world(world, 0x33ee0, mode) && mode == 1 &&
-            read_world(world, 0x15070, player_mode) && player_mode == 2 &&
-            read_world(world, 0x1506c, seat) && seat >= 0 && seat < 4096 &&
+            read_world(world, addresses.camera_mode_offset, mode) && mode == 1 &&
+            read_world(world, addresses.player_mode_offset, player_mode) && player_mode == 2 &&
+            read_world(world, addresses.seat_offset, seat) && seat >= 0 && seat < 4096 &&
             copy_readable(camera, &source, sizeof(source)) && apply_camera_offset(source, offset, copy)) {
             final_camera = &copy;
             if (offset.roll_deg != 0) {
@@ -293,21 +294,26 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
     logger = log_callback;
     if (!provider) { log("Cannot install camera hook: missing tracking provider"); return false; }
     if (any_camera_hooks()) { log("Camera hook cannot be reinstalled in this process; restart Dirt Town"); return false; }
-    known_ui_profile.store(false, std::memory_order_release);
+    known_ui_profile.store(GameBuild::Unknown, std::memory_order_release);
     bool activation_attempted = false;
     try {
         module_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         const auto image = snapshot_module(module_base);
         addresses = resolve_camera_addresses({image.data(), image.size()}, module_base, hash_bytes);
         // Camera compatibility depends on the verified functions above. The
-        // old UI adapter still uses fixed addresses, so identify it separately
+        // UI adapter still uses fixed addresses, so identify it separately
         // without rejecting compatible camera code on a changed executable.
         try {
             const std::string hash = executable_hash();
-            const bool known = hash == kKnownNativeUiExecutableSha256;
-            known_ui_profile.store(known, std::memory_order_release);
-            if (!known) {
-                log("Optional native UI profile is unknown for executable SHA256: " + hash);
+            const auto identity = known_executable_build(hash);
+            if (identity != GameBuild::Unknown && identity == addresses.build) {
+                known_ui_profile.store(identity, std::memory_order_release);
+            } else {
+                if (identity == GameBuild::Unknown)
+                    log("Optional native UI profile is unknown for executable SHA256: " + hash);
+                else
+                    log(std::string("Optional native UI identity for Steam build ") + game_build_name(identity) +
+                        " does not match the verified camera profile " + game_build_name(addresses.build) + ".");
                 log("Camera function verification passed; continuing camera setup without the native controls panel.");
             }
         } catch (const std::exception& error) {
@@ -348,13 +354,16 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
                 throw std::runtime_error(std::string("Camera hook activation failed: ") + MH_StatusToString(enabled));
         }
         ready.store(true, std::memory_order_release);
-        char details[240];
-        std::snprintf(details, sizeof(details), "Desktop cab camera hooks active (yaw/pitch/roll): renderer=0x%X; gameplay callers=0x%X,0x%X; native function fingerprints and call graph verified",
-                      addresses.renderer, addresses.gameplay_callers[0], addresses.gameplay_callers[1]);
+        char details[384];
+        std::snprintf(details, sizeof(details), "Desktop cab camera hooks active (yaw/pitch/roll): profile=%s; renderer=0x%X; gameplay callers=0x%X,0x%X; Sim mode/player/seat=0x%X/0x%X/0x%X; native function fingerprints and call graph verified",
+                      game_build_name(addresses.build), addresses.renderer,
+                      addresses.gameplay_callers[0], addresses.gameplay_callers[1],
+                      addresses.camera_mode_offset, addresses.player_mode_offset, addresses.seat_offset);
         log(details);
         return true;
     } catch (const std::exception& e) {
         ready.store(false, std::memory_order_release);
+        known_ui_profile.store(GameBuild::Unknown, std::memory_order_release);
         disable_camera_hooks(!activation_attempted);
         log(e.what());
         return false;
@@ -362,12 +371,14 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
 }
 void shutdown_camera_hook() {
     ready.store(false, std::memory_order_release);
+    known_ui_profile.store(GameBuild::Unknown, std::memory_order_release);
     disable_camera_hooks(false);
     // Do not free the trampoline while a render thread may still be inside it.
     // This DLL and its callback context remain resident until normal game exit.
 }
 bool camera_hook_ready() { return ready.load(std::memory_order_acquire); }
-bool known_native_ui_profile() { return known_ui_profile.load(std::memory_order_acquire); }
+GameBuild native_ui_build() { return known_ui_profile.load(std::memory_order_acquire); }
+bool known_native_ui_profile() { return native_ui_build() != GameBuild::Unknown; }
 std::uint64_t camera_frames_applied() { return applied_frames.load(std::memory_order_relaxed); }
 std::uint64_t camera_roll_projections_applied() { return roll_projections.load(std::memory_order_relaxed); }
 std::uint64_t camera_roll_views_applied() { return roll_views.load(std::memory_order_relaxed); }

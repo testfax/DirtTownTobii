@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include "game_build.hpp"
 
 namespace dirt_town_tobii {
 // Local native camera coordinates: +X right, +Y up, +Z backward; angles degrees.
@@ -19,8 +20,10 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
 // Disable the hook. The DLL and provider context must stay loaded until game exit.
 void shutdown_camera_hook();
 bool camera_hook_ready();
-// True only when the optional native UI's fixed-RVA profile matches this
-// executable. An unknown identity never prevents camera verification/setup.
+// A fixed-RVA UI profile is selected only when its executable identity agrees
+// with the independently verified camera profile. Unknown identity leaves
+// camera verification/setup available without the optional native panel.
+GameBuild native_ui_build();
 bool known_native_ui_profile();
 std::uint64_t camera_frames_applied();
 std::uint64_t camera_roll_projections_applied();

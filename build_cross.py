@@ -32,7 +32,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         objects = list(pool.map(compile_c, c_sources))
     common = ['-O2', '-std=c++20', '-static', '-Wall', '-Wextra', '-D_WIN32_WINNT=0x0A00']
-    sources = [str(src / name) for name in ['main.cpp', 'tracking.cpp', 'tracking_input.cpp', 'freetrack_input.cpp', 'camera_hook.cpp', 'camera_profile.cpp', 'native_menu.cpp', 'hotkeys.cpp', 'app_settings.cpp', 'async_input.cpp', 'async_log.cpp']]
+    sources = [str(src / name) for name in ['main.cpp', 'tracking.cpp', 'tracking_input.cpp', 'freetrack_input.cpp', 'camera_hook.cpp', 'camera_profile.cpp', 'native_menu.cpp', 'native_ui_profile.cpp', 'hotkeys.cpp', 'app_settings.cpp', 'async_input.cpp', 'async_log.cpp']]
     dll = output / 'DirtTownTobii.dll'
     exe = output / 'DirtTownTobii.exe'
     subprocess.run([cxx, *common, '-shared', *includes, *sources, *objects, '-lws2_32', '-lbcrypt', '-luser32', '-ldinput8', '-ldxguid', '-o', str(dll)], check=True)
@@ -55,6 +55,7 @@ def main():
         subprocess.run([cxx, *common, *includes, str(root / 'tests/integration_tests.cpp'), str(src / 'tracking.cpp'), '-lws2_32', '-o', str(output / 'integration-tests.exe')], check=True)
         if (root / 'tests/camera_tests.cpp').exists():
             subprocess.run([cxx, *common, *includes, str(root / 'tests/camera_tests.cpp'), str(src / 'camera_profile.cpp'), '-o', str(output / 'camera-tests.exe')], check=True)
+        subprocess.run([cxx, *common, *includes, str(root / 'tests/native_ui_tests.cpp'), str(src / 'native_ui_profile.cpp'), '-o', str(output / 'native-ui-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/hotkeys_tests.cpp'), str(src / 'hotkeys.cpp'), '-ldinput8', '-ldxguid', '-luser32', '-o', str(output / 'hotkeys-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/settings_tests.cpp'), str(src / 'hotkeys.cpp'), str(src / 'app_settings.cpp'), '-ldinput8', '-ldxguid', '-luser32', '-o', str(output / 'settings-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/tracking_clock_tests.cpp'), '-o', str(output / 'tracking-clock-tests.exe')], check=True)
