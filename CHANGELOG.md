@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.2
+
+- Add camera and native Tobii panel profiles for Steam build **27184849**;
+  retain the profiles for **27140130**.
+- Update the camera state offsets, verified function/call relationships and
+  native UI/cursor addresses for the new build.
+- Retain the existing Steam launch flow, OpenTrack profiles, settings, bindings
+  and defaults. Updating in place keeps settings when the INI is backed up and
+  restored as described in the README.
+
+The new profiles are based on upstream source research. Live Windows game and
+tracker validation was not available; see [Validation](docs/VALIDATION.md).
+
 ## 1.1.1
 
 - Start Steam's supplied game executable before optional mod-startup checks.

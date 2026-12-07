@@ -42,7 +42,7 @@ foreach ($name in @('buffer', 'hook', 'trampoline', 'hde\hde64')) {
     Invoke-Compiler $cc (@('-c', '-O2', '-std=c11', '-D_WIN32_WINNT=0x0A00') + $includes + @($source, '-o', $object))
     $objectFiles += $object
 }
-$dllSources = @('main.cpp', 'tracking.cpp', 'tracking_input.cpp', 'freetrack_input.cpp', 'camera_hook.cpp', 'camera_profile.cpp', 'native_menu.cpp', 'hotkeys.cpp', 'app_settings.cpp', 'async_input.cpp', 'async_log.cpp') | ForEach-Object { Join-Path $src $_ }
+$dllSources = @('main.cpp', 'tracking.cpp', 'tracking_input.cpp', 'freetrack_input.cpp', 'camera_hook.cpp', 'camera_profile.cpp', 'native_menu.cpp', 'native_ui_profile.cpp', 'hotkeys.cpp', 'app_settings.cpp', 'async_input.cpp', 'async_log.cpp') | ForEach-Object { Join-Path $src $_ }
 $common = @('-O2', '-std=c++20', '-static', '-D_WIN32_WINNT=0x0A00', '-Wall', '-Wextra')
 Invoke-Compiler $cxx ($common + @('-shared') + $includes + $dllSources + $objectFiles + @('-lws2_32', '-lbcrypt', '-luser32', '-ldinput8', '-ldxguid', '-o', (Join-Path $OutputDirectory 'DirtTownTobii.dll')))
 Invoke-Compiler $cxx ($common + @('-municode', (Join-Path $src 'launcher.cpp'), '-lshell32', '-ladvapi32', '-luser32', '-lcomdlg32', '-o', (Join-Path $OutputDirectory 'DirtTownTobii.exe')))
@@ -78,6 +78,10 @@ if ($Tests) {
         & $test
         if ($LASTEXITCODE -ne 0) { throw 'Camera tests failed.' }
     }
+    $test = Join-Path $OutputDirectory 'native-ui-tests.exe'
+    Invoke-Compiler $cxx ($common + $includes + @((Join-Path $PSScriptRoot 'tests\native_ui_tests.cpp'), (Join-Path $src 'native_ui_profile.cpp'), '-o', $test))
+    & $test
+    if ($LASTEXITCODE -ne 0) { throw 'Native UI profile tests failed.' }
     foreach ($suite in @('hotkeys', 'settings', 'async_input')) {
         $test = Join-Path $OutputDirectory "$suite-tests.exe"
         $testSources = @((Join-Path $PSScriptRoot "tests\${suite}_tests.cpp"), (Join-Path $src 'hotkeys.cpp'))
