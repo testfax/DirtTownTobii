@@ -5,7 +5,6 @@
 
 Head tracking for Dirt Town on Windows 64-bit: look around, tilt and lean in the cab.
 
-Includes camera and Tobii panel profiles for Steam builds **27184849** and **27140130**.
 
 # Updating the Mod
 To keep everything:
