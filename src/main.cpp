@@ -10,6 +10,7 @@
 #include "async_log.hpp"
 #include "camera_hook.hpp"
 #include "native_menu.hpp"
+#include "steam_build.hpp"
 #include "tracking_clock.hpp"
 #include "tracking_camera.hpp"
 #include "tracking_input.hpp"
@@ -40,6 +41,23 @@ std::wstring module_directory() {
 
 void log_message(const char* message) {
     async_log(message);
+}
+
+void log_game_build() noexcept {
+    try {
+        std::wstring executable(32768, L'\0');
+        const DWORD length = GetModuleFileNameW(nullptr, executable.data(),
+                                               static_cast<DWORD>(executable.size()));
+        if (!length || length >= executable.size()) {
+            log_message("Game build: unknown");
+            return;
+        }
+        executable.resize(length);
+        const auto build = steam_build_number(std::filesystem::path(executable));
+        log_message(("Game build: " + build).c_str());
+    } catch (...) {
+        log_message("Game build: unknown");
+    }
 }
 
 AppSettings load_settings(bool& defaults_updated) {
@@ -439,7 +457,8 @@ DWORD WINAPI initialize(void*) {
         g_directory = module_directory();
         if (g_directory.empty()) { signal_result(false); return 1; }
         initialize_async_log(g_directory);
-        log_message("DirtTownTobii 1.1.3 starting. Automatic UDP and FreeTrack tracking input.");
+        log_message("DirtTownTobii 1.1.4 starting. Automatic UDP and FreeTrack tracking input.");
+        log_game_build();
         auto runtime = std::make_unique<Runtime>();
         bool defaults_updated = false;
         runtime->settings = load_settings(defaults_updated);
