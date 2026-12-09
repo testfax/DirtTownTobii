@@ -48,6 +48,10 @@ Invoke-Compiler $cxx ($common + @('-shared') + $includes + $dllSources + $object
 Invoke-Compiler $cxx ($common + @('-municode', (Join-Path $src 'launcher.cpp'), '-lshell32', '-ladvapi32', '-luser32', '-lcomdlg32', '-o', (Join-Path $OutputDirectory 'DirtTownTobii.exe')))
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'DirtTownTobii.ini') -Destination $OutputDirectory -Force
 if ($Tests) {
+    $buildTest = Join-Path $OutputDirectory 'steam-build-tests.exe'
+    Invoke-Compiler $cxx ($common + $includes + @((Join-Path $PSScriptRoot 'tests\steam_build_tests.cpp'), '-o', $buildTest))
+    & $buildTest
+    if ($LASTEXITCODE -ne 0) { throw 'Steam build detection tests failed.' }
     $sessionTest = Join-Path $OutputDirectory 'launcher-session-tests.exe'
     Invoke-Compiler $cxx ($common + $includes + @((Join-Path $PSScriptRoot 'tests\launcher_session_tests.cpp'), '-o', $sessionTest))
     & $sessionTest

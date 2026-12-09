@@ -1,4 +1,4 @@
-# Dirt Town Tobii 1.1.3
+# Dirt Town Tobii 1.1.4
 
 ## Currently there is no Official Dirt Town Mod support, so modders are making it happen anyway they can.
 
@@ -25,14 +25,14 @@ To keep everything:
 1. Close Dirt Town. Extract the **whole mod ZIP** into a new folder, keeping your older working copy. Example:
 
    ```text
-   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.3
+   C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.4
    ```
 
 2. To keep your mod settings and bindings, copy your old `DirtTownTobii.ini` into the new folder.
 3. Open **Steam → Library → Dirt Town → Properties → General → Launch Options**. Enter:
 
    ```text
-   "C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.3\DirtTownTobii.exe" %command%
+   "C:\Users\YOURNAME\Documents\DirtTownTobii-1.1.4\DirtTownTobii.exe" %command%
    ```
 
    Use your actual folder path. Keep the quotes and `%command%`.
@@ -98,5 +98,6 @@ Change sensitivity in the Tobii panel. To rebind an action, click **Bind**, rele
 - **Tracker 6 crashes with the Tobii Eye Tracker input:** use the Game Hub/UDP connection above.
 - **Game runs but tracking does not:** check OpenTrack's values, then `DirtTownTobii-launcher.log` and `DirtTownTobii.log` in the mod folder.
 - **After a game update:** optional tracking failures no longer block launching; changed camera code may need a mod update.
+- **Game build:** `DirtTownTobii.log` records `Game build: <number>` before initialization checks, or `Game build: unknown` if unavailable.
 
 [Detailed setup and tuning](docs/TRACKING_SETUP.md) · [Default settings](DirtTownTobii.ini) · [Release notes](RELEASE-NOTES.md) · [Build and validation](docs/VALIDATION.md)

@@ -47,6 +47,7 @@ def main():
         print('\n'.join(names))
         (output / (file.name + '.imports.txt')).write_text(imports)
     if args.tests:
+        subprocess.run([cxx, *common, *includes, str(root / 'tests/steam_build_tests.cpp'), '-o', str(output / 'steam-build-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/launcher_session_tests.cpp'), '-o', str(output / 'launcher-session-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/launcher_options_tests.cpp'), '-lshell32', '-o', str(output / 'launcher-options-tests.exe')], check=True)
         subprocess.run([cxx, *common, *includes, str(root / 'tests/freetrack_tests.cpp'), str(src / 'freetrack_input.cpp'), str(src / 'tracking_input.cpp'), str(src / 'tracking.cpp'), '-lws2_32', '-o', str(output / 'freetrack-tests.exe')], check=True)
