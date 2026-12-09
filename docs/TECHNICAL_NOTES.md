@@ -1,6 +1,6 @@
 # Implementation and compatibility
 
-## Steam launch integration in 1.1.3
+## Steam launch integration in 1.1.4
 
 The supported startup workflow is Steam's normal Play button or desktop game
 icon, with the quoted path to this launcher followed by `%command%` in the
@@ -85,7 +85,7 @@ camera reference below; it is an independently built desktop integration.
 
 ## Game and camera compatibility
 
-The target is the full Windows x64 Steam game, app **5275590**. Version 1.1.3
+The target is the full Windows x64 Steam game, app **5275590**. Version 1.1.4
 includes camera and native UI profiles for **27184849** and retains **27140130**.
 The game-first launch behavior introduced in 1.1.1 is unchanged: neither game
 creation nor camera resolution requires a whole-executable hash match.
@@ -127,7 +127,7 @@ does not elevate permissions, change autostart or modify controller configuratio
 
 ## Tracking input
 
-Version 1.1.3 retains two OpenTrack outputs selected automatically. The original supplied
+Version 1.1.4 retains two OpenTrack outputs selected automatically. The original supplied
 profile uses native Tobii input, which subscribes to Tobii's head-pose stream,
 and the documented 48-byte OpenTrack UDP output format:
 six little-endian IEEE-754 doubles, x/y/z centimetres then yaw/pitch/roll degrees.

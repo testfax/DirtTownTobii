@@ -144,7 +144,7 @@ std::string serialize_settings(const AppSettings& settings) {
     const auto& t = settings.tracking;
     std::ostringstream output; output.imbue(std::locale::classic());
     output << std::setprecision(17);
-    output << "; DirtTownTobii 1.1.3. Adjust live when the in-game Tobii controls panel is available.\n"
+    output << "; DirtTownTobii 1.1.4. Adjust live when the in-game Tobii controls panel is available.\n"
               "; Ctrl+F8 opens the panel; if the mouse remains locked, press Esc first.\n"
               "; Values use this mod's documented units, not an undocumented SC curve.\n"
               "[tracking]\n";

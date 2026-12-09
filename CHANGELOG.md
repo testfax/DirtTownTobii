@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.4
+
+- Record `Game build: <number>` in `DirtTownTobii.log` before initialization
+  checks. Read the installed Steam appmanifest's `buildid` for the running
+  game's installation; record `Game build: unknown` when unavailable.
+
 ## 1.1.3
 
 - Fix Tobii overlapping Leave Site in the 27184849 Escape menu. Append Tobii
