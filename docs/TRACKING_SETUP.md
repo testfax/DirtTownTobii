@@ -1,9 +1,9 @@
-# Tracking setup — Dirt Town Tobii 1.1.3
+# Tracking setup — Dirt Town Tobii 1.1.4
 
-**Keep an already working OpenTrack profile.** Version 1.1.3 accepts both
+**Keep an already working OpenTrack profile.** Version 1.1.4 accepts both
 OpenTrack UDP and **FreeTrack 2.0 Enhanced** output. Start tracking, then launch
 Dirt Town through its normal Steam Play button or Steam desktop icon using the
-[1.1.3 Steam Launch Options setup](../README.md#install-and-launch-through-steam).
+[1.1.4 Steam Launch Options setup](../README.md#install-and-launch-through-steam).
 
 | Connection | Tracking software | OpenTrack Input | OpenTrack Output |
 |---|---|---|---|
@@ -90,7 +90,7 @@ For an already tuned Game Hub profile:
 - Adjust one application's sensitivity or filtering at a time. The mod's
   camera limits and toggle/recenter controls still apply.
 
-These are optional tuning choices, not automatic changes made by 1.1.3.
+These are optional tuning choices, not automatic changes made by 1.1.4.
 
 ## Automatic source selection
 
@@ -122,7 +122,7 @@ condition in the tracking software or toggle the mod off with **F10**.
 
 ## Camera controls and bindings
 
-Version 1.1.3 retains camera and native UI profiles for Steam builds **27184849**
+Version 1.1.4 retains camera and native UI profiles for Steam builds **27184849**
 and **27140130**. When the UI profile verifies, press **Esc → Tobii** or **Ctrl+F8**.
 On 27184849, Tobii is appended after **Open Dumps Folder**, preserving the native
 button positions. The main menu also has a Tobii entry. If mouse capture

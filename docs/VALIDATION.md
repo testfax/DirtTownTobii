@@ -1,6 +1,27 @@
 # Build and validation record
 
-## Current release: 1.1.3
+## Current release: 1.1.4
+
+The startup log now records `Game build: <number>` before settings, tracking
+and camera initialization. The number is the installed Steam appmanifest's
+direct `AppState/buildid`, matched to the running game's installation. Missing,
+invalid or ambiguous metadata produces `Game build: unknown` without blocking
+startup. This diagnostic does not change camera compatibility checks.
+
+### 1.1.4 checks
+
+- The portable Steam build detection suite passed **32 checks**, covering the
+  correct installation/app, nested executables, direct versus target/depot build
+  numbers, full-game/demo separation, and malformed or oversized manifests.
+- Native test compilation passed with `-Wall -Wextra -Werror -pedantic`.
+- The Windows x64 test executable, launcher and DLL compiled successfully.
+- The default INI, tracking, bindings, camera and UI implementation are unchanged.
+
+The Windows game and Windows test executable were not run here. Only the
+targeted build-number suite was executed for 1.1.4; older test results below
+remain historical. `BUILD_RECEIPT.json` records the source and binary hashes.
+
+## Historical 1.1.3 validation
 
 ### Escape-menu placement fix
 
