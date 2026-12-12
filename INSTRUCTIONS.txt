@@ -1,0 +1,34 @@
+DIRT TOWN TOBII v1.2.1 — SETTINGS ROW
+==============================================
+Mod version: 1.2.1
+Game: public 0.2.0 / Steam build 27290801 | Windows 64-bit | Mod Loader 2.4.0
+
+INSTALLATION
+1. Close Dirt Town completely.
+2. Back up mods\DirtTownTobii\DirtTownTobii.ini if customized.
+3. Extract this archive's DirtTownTobii folder into Dirt Town\mods\,
+   replacing the existing four files.
+4. Restore your saved INI if you have custom tracking settings/bindings.
+5. Start Dirt Town normally through Steam. Go to Settings.
+
+TOBII CONFIGURATION
+Settings -> Tobii Eye Tracker 5 and 6 -> EDIT
+Configure tracking and keybinds in the Tobii settings panel.
+No separate Escape/main-menu Tobii button and no hotkey to open the panel.
+
+EXISTING SETTINGS ROW LAYOUT
+- Edit is aligned with the native Controls Edit button column.
+- Dotted leader uses muted drawn dots, not font-rendered periods.
+- Row vertical position follows the spacing rhythm of adjacent Settings rows.
+- The existing working Settings hook, camera and keybinds are unchanged.
+
+LOG FILE
+mods\DirtTownTobii\DirtTownTobii.log
+The log is overwritten when the next game process starts (the existing behavior).
+
+VERSION 1.2.1
+- Version references updated in DLL, mod.toml, INI, and instructions.
+- Working Settings Edit button, tracking, and bindings are unchanged.
+
+SOURCE CODE
+https://github.com/testfax/DirtTownTobii
