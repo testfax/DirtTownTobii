@@ -1,0 +1,346 @@
+// Native function fingerprints and PE parsing adapted from:
+// https://github.com/ecke101/dirttown-vr-mod
+// commit 50b07c797ac50411b4b8cdc9c1d46d8120bea439
+// Copyright (c) 2026 Dirt Town VR Mod contributors, MIT.
+// This file only identifies native desktop camera entry points. It has no VR code
+// or runtime dependency. See licenses/CameraResearch-MIT.txt.
+#include "camera_profile.hpp"
+#include <algorithm>
+#include <cstring>
+#include <stdexcept>
+#include <vector>
+
+namespace dirt_town_tobii {
+namespace {
+template <class T> T read(std::string_view bytes, size_t offset) {
+    if (offset > bytes.size() || sizeof(T) > bytes.size() - offset)
+        throw std::runtime_error("Truncated executable");
+    T value;
+    std::memcpy(&value, bytes.data() + offset, sizeof(value));
+    return value;
+}
+
+struct Section {
+    uint32_t rva, size, offset, flags, mappedSize;
+};
+
+struct Function {
+    uint32_t rva, size;
+};
+
+constexpr uint32_t executable = 0x20000000, readable = 0x40000000;
+
+class GameImage {
+    std::string_view bytes;
+    std::vector<Section> sections;
+
+  public:
+    uint32_t text_start = 0;
+    std::string_view text;
+    std::vector<Function> functions;
+
+    GameImage(std::string_view image, uintptr_t mappedBase) : bytes(image) {
+        if (read<uint16_t>(bytes, 0) != 0x5a4d)
+            throw std::runtime_error("Expected a Windows PE executable");
+        const size_t pe = read<uint32_t>(bytes, 0x3c);
+        if (read<uint32_t>(bytes, pe) != 0x4550 || read<uint16_t>(bytes, pe + 4) != 0x8664)
+            throw std::runtime_error("Expected an x64 Windows executable");
+        const auto count = read<uint16_t>(bytes, pe + 6);
+        const auto optionalSize = read<uint16_t>(bytes, pe + 20);
+        const size_t optional = pe + 24;
+        if (!count || count > 96 || optionalSize < 144 ||
+            read<uint16_t>(bytes, optional) != 0x20b || read<uint32_t>(bytes, optional + 108) < 4)
+            throw std::runtime_error("Invalid PE headers");
+        const auto imageSize = read<uint32_t>(bytes, optional + 56);
+        if (mappedBase && imageSize != image.size())
+            throw std::runtime_error("PE image size changed during load");
+        if (imageSize > 512u * 1024 * 1024) throw std::runtime_error("Implausible image size");
+        for (size_t i = 0; i < count; ++i) {
+            const size_t field = optional + optionalSize + i * 40;
+            const auto flags = read<uint32_t>(bytes, field + 36);
+            const auto rva = read<uint32_t>(bytes, field + 12);
+            const auto size = read<uint32_t>(bytes, field + 8);
+            if (rva > imageSize || size > imageSize - rva)
+                throw std::runtime_error("Invalid PE section range");
+            const auto available =
+                mappedBase ? size : std::min(size, read<uint32_t>(bytes, field + 16));
+            const auto offset = mappedBase ? rva : read<uint32_t>(bytes, field + 20);
+            if (available && (offset > bytes.size() || available > bytes.size() - offset))
+                throw std::runtime_error("Truncated PE section");
+            if ((flags & executable) && bytes.substr(field, 8) == std::string_view(".text\0\0\0", 8)) {
+                if (text_start || !rva || !available) throw std::runtime_error("Invalid .text");
+                text_start = rva;
+                text = bytes.substr(offset, available);
+            }
+            sections.push_back({rva, available, offset, flags, size});
+        }
+        if (!text_start) throw std::runtime_error("Missing executable .text");
+        const auto entries = region(read<uint32_t>(bytes, optional + 136),
+                                    read<uint32_t>(bytes, optional + 140), readable);
+        if (entries.empty() || entries.size() % 12)
+            throw std::runtime_error("Missing or invalid x64 function table");
+        functions.reserve(entries.size() / 12);
+        for (size_t i = 0; i < entries.size(); i += 12) {
+            const auto begin = read<uint32_t>(entries, i), end = read<uint32_t>(entries, i + 4);
+            if (begin >= end || (!functions.empty() && begin < functions.back().rva + functions.back().size) ||
+                region(begin, end - begin, executable).empty())
+                throw std::runtime_error("Invalid x64 function bounds");
+            functions.push_back({begin, end - begin});
+        }
+    }
+
+    std::string_view region(uint32_t rva, uint32_t size, uint32_t flags) const {
+        for (const auto& section : sections) {
+            if (rva < section.rva || (section.flags & flags) != flags)
+                continue;
+            const auto offset = rva - section.rva;
+            if (offset < section.size && size <= section.size - offset)
+                return bytes.substr(size_t(section.offset) + offset, size);
+        }
+        return {};
+    }
+
+    bool mappedRegion(uint32_t rva, uint32_t size, uint32_t flags) const {
+        return std::any_of(sections.begin(), sections.end(), [&](const Section& section) {
+            return (section.flags & flags) == flags && rva >= section.rva &&
+                   size <= section.mappedSize && rva - section.rva <= section.mappedSize - size;
+        });
+    }
+
+    uint32_t value(uint32_t rva) const {
+        return read<uint32_t>(region(rva, 4, executable), 0);
+    }
+    uint32_t relative(uint32_t operand) const {
+        auto address = int64_t(operand) + 4 + read<int32_t>(region(operand, 4, executable), 0);
+        if (address <= 0 || address > UINT32_MAX) throw std::runtime_error("Invalid relative reference");
+        return uint32_t(address);
+    }
+    Function owner(uint32_t rva) const {
+        auto it = std::upper_bound(functions.begin(), functions.end(), rva,
+            [](uint32_t key, Function fn){ return key < fn.rva; });
+        if (it == functions.begin() || rva - (it-1)->rva >= (it-1)->size)
+            throw std::runtime_error("Address outside x64 function table");
+        return *(it-1);
+    }
+};
+
+void require(bool ok, const char* message) {
+    if (!ok) throw std::runtime_error(message);
+}
+
+// Parse once per pattern at initialization. Choose the longest literal span
+// to find candidates, then check the whole masked instruction sequence.
+class Pattern {
+    std::string literal, mask;
+    size_t anchor = 0, length = 0;
+    static unsigned digit(char c) {
+        if (c >= '0' && c <= '9') return c-'0';
+        if (c >= 'a' && c <= 'f') return c-'a'+10;
+        throw std::logic_error("Invalid signature digit");
+    }
+public:
+    explicit Pattern(std::string_view hex) {
+        size_t run = 0;
+        require(hex.size()%2 == 0, "Invalid signature length");
+        for (size_t i=0; i<hex.size(); i+=2) {
+            bool fixed = hex.substr(i,2) != "??";
+            literal.push_back(fixed ? char(digit(hex[i])*16 + digit(hex[i+1])) : 0);
+            mask.push_back(char(fixed));
+            run = fixed ? run+1 : 0;
+            if (run > length) { length = run; anchor = literal.size()-run; }
+        }
+        require(length >= 2, "Missing signature anchor");
+    }
+    size_t size() const { return literal.size(); }
+    bool matches(std::string_view code) const {
+        if (code.size() < size()) return false;
+        for (size_t i=0; i<size(); ++i) if (mask[i] && literal[i]!=code[i]) return false;
+        return true;
+    }
+    uint32_t unique(std::string_view bytes, uint32_t start, const char* name) const {
+        const auto key = std::string_view(literal).substr(anchor,length);
+        uint32_t found = 0;
+        for (size_t pos=anchor; (pos=bytes.find(key,pos))!=bytes.npos; ++pos) {
+            if (!matches(bytes.substr(pos-anchor))) continue;
+            if (found) throw std::runtime_error(std::string("Multiple matches for ")+name);
+            found = start + uint32_t(pos-anchor);
+        }
+        if (!found) throw std::runtime_error(std::string("Missing ")+name);
+        return found;
+    }
+};
+
+uint32_t site(const GameImage& g, const char* name, const char* hex) {
+    Pattern pattern(hex);
+    auto rva = pattern.unique(g.text, g.text_start, name);
+    auto f = g.owner(rva);
+    require(rva+pattern.size() <= f.rva+f.size, "Pattern crosses a function boundary");
+    return rva;
+}
+
+uint32_t entry(const GameImage& g, const char* name, const char* hex, const char* next=nullptr) {
+    Pattern pattern(hex);
+    uint32_t result = 0;
+    for (auto fn : g.functions) {
+        if (fn.rva < g.text_start || fn.rva-g.text_start >= g.text.size() || fn.size < pattern.size()) continue;
+        if (!pattern.matches(g.text.substr(fn.rva-g.text_start, fn.size))) continue;
+        // Two font getters have identical bodies. Require the companion font
+        // pointer getter immediately after the one used by Settings.
+        if (next && !Pattern(next).matches(g.region(fn.rva+fn.size, 16, executable))) continue;
+        if (result) throw std::runtime_error(std::string("Ambiguous ")+name);
+        result = fn.rva;
+    }
+    if (!result) throw std::runtime_error(std::string("Missing ")+name);
+    return result;
+}
+
+uint32_t callee(const GameImage& g, uint32_t call) {
+    require(g.region(call,1,executable)=="\xe8", "Expected direct call");
+    auto target = g.relative(call+1);
+    require(g.owner(target).rva==target, "Call does not target a function entry");
+    return target;
+}
+uint32_t field(const GameImage& g, uint32_t at) {
+    auto value = g.value(at);
+    require(value>=0x1000 && value<=0x100000 && value%4==0, "Implausible Sim field");
+    return value;
+}
+
+UiAddresses resolve_ui(const GameImage& g) {
+    static constexpr struct { Ui id; const char *name, *pattern; } signatures[] = {
+#include "ui_signatures.inc"
+    };
+    static_assert(std::size(signatures)==size_t(Ui::Count));
+    UiAddresses result;
+    for (auto sig : signatures) {
+        result.functions[size_t(sig.id)] = entry(g, sig.name, sig.pattern,
+            sig.id==Ui::FontSize ? "488b05????????488b8050130000c3" : nullptr);
+    }
+    const auto context = g.relative(result[Ui::GetIO]+3);
+    require(g.mappedRegion(context,8,0x80000000) && g.relative(result[Ui::Render]+30)==context,
+            "ImGui context mismatch");
+    for (auto id : {Ui::NextPosition, Ui::NextSize, Ui::DrawList, Ui::FontSize, Ui::Cursor,
+                    Ui::SetCursor, Ui::SameLine, Ui::Available})
+        require(g.relative(result[id]+3)==context, "Inconsistent ImGui global");
+    auto start = site(g, "Settings header call",
+        "488d0d????????c5fe7f9424????????c5fa58c0c57a7f8424????????c5fa118424????????c5f877e8????????4889c1e8????????4084f60f85????????");
+    require(g.region(g.relative(start+3),8,readable)==std::string_view("GENERAL\0",8),
+            "Settings label changed");
+    result.general_call = start+49;
+    require(callee(g,result.general_call)==result[Ui::General], "Wrong Settings header target");
+    return result;
+}
+
+void resolve_roll(const GameImage& g, CameraAddresses& out) {
+    auto renderer = g.owner(out.renderer);
+    auto body = g.region(renderer.rva,renderer.size,executable);
+    // Verify the dimension loads, aspect calculation, call and subsequent
+    // yaw load inside the chosen renderer, independently of its start RVA.
+    auto projection_block = Pattern(
+        "8b8340010000c5c057ffc4c17a109f????????488d8c24????????488b9424????????c4e1c22ad0"
+        "8b8344010000c4e1c22ac0418b87????????c5ea5ed0c4e1c22ac0418b87????????c4e1c22ac8"
+        "c5fa59c3c5f259cbc5fa5fc1c5fa5905????????c5fa100d????????c5f25fd8e8????????"
+        "488b8424????????4c8d8424????????488d9424????????c5fa104020").unique(body,renderer.rva,"projection call");
+    auto projection = callee(g,projection_block+111);
+    require(Pattern("56534881ecc8000000c5f811b424a0000000c5f811bc24b00000004889cb4889d6488d4c2460"
+                    "c5fa119c24f8000000c5f810fae8????????c5fa1005????????c5fa594628c5fa5e05????????"
+                    "c5fa5905????????c5fa107630").matches(g.region(projection,g.owner(projection).size,executable)),
+            "Changed projection camera layout");
+    auto vertex = entry(g,"vertex uniforms",
+        "4883ec284885c974??4d85c00f84????????83fa0377??488b0180b8ac0200000074??80b9090100000075??488b80180100004883c42848ffe0");
+    auto fragment = entry(g,"fragment uniforms",
+        "4883ec284885c974??4d85c00f84????????83fa0377??488b0180b8ac0200000074??80b9090100000075??488b80200100004883c42848ffe0");
+    out.projection=projection;
+    out.vertex_uniforms=vertex;
+    out.fragment_uniforms=fragment;
+}
+
+void resolve_plates(const GameImage& g, CameraAddresses& out, uint32_t mode_site, uint32_t tick) {
+    auto camera = site(g,"native camera initialization",
+        "49898424????????498d8424????????4c8b8424????????498d9c24????????c4c17d118424????????4889c2c5f81005????????c4e3c922f30148898424????????c4c178118424????????");
+    auto offset=field(g,camera+12);
+    require(offset%8==0 && offset==field(g,camera+38) && offset+48==field(g,camera+4) && offset+32==field(g,camera+73),
+            "Inconsistent camera layout");
+    auto setup = site(g,"nameplate draw call",
+        "488bbc24????????498d8c24????????4c89e24989f8e8????????4531c04c89e24c89f1e8????????"
+        "c4c17e6f8424????????488d9424????????4989f84c89f1c5fe7f8424????????c5f877e8????????488b9c24????????");
+    auto frame = g.owner(mode_site).rva;
+    require(g.owner(camera).rva==frame && g.owner(setup).rva==frame &&
+            field(g,setup+12)==offset+96 && field(g,setup+47)==offset+96 &&
+            g.value(setup+55)==g.value(setup+70) && g.value(camera+63)==g.value(setup+4), "Nameplate camera does not belong to this frame");
+    auto draw=callee(g,setup+77);
+    auto body=g.region(draw,g.owner(draw).size,executable);
+    require(Pattern("4157415641554154555756534881ecc8020000c5f811b42420020000").matches(body),
+            "Changed nameplate renderer");
+    auto stored=Pattern("4c898424????????4989c7e8????????31c94889c6").unique(body,draw,"nameplate camera argument");
+    auto readback=Pattern("488b8424????????48c78424????????00000000c57a11742474c57a105020c5fa107024c57a117c2478c5fa10402c")
+        .unique(body,draw,"nameplate camera angles");
+    require(g.value(stored+4)==g.value(readback+4), "Changed nameplate camera argument");
+    out.camera_offset=offset;
+    out.name_draw=draw;
+    out.name_return=setup+82;
+    out.tick_offset=tick;
+}
+} // namespace
+
+CameraAddresses resolve_camera_addresses(std::string_view image, uintptr_t mapped_base) {
+    GameImage g(image,mapped_base);
+    CameraAddresses out;
+    auto first=site(g,"primary gameplay renderer call",
+        "4c8b4308488b0b4989f948896c24284889f2c4c14a2ab0????????c5ca5e35????????c5fa11742420e8????????90c5f810b424????????");
+    auto second=site(g,"alternate gameplay renderer call",
+        "488b1e4c8b460848896c2428c5f857c04889fa4889d9c4c17a2a80????????c5fa5e05????????c5fa114424204c8b4e18e8????????904881c4????????5b5e5f5d");
+    auto renderer=callee(g,first+41);
+    require(renderer==callee(g,second+49) && g.owner(first).rva!=g.owner(second).rva,
+            "Gameplay render calls disagree");
+    auto world=g.region(renderer,g.owner(renderer).size,executable);
+    require(Pattern("4157b8????????41564155415455575653e8????????4829c4c5f811b424????????").matches(world),
+            "Changed world renderer");
+    // Match the actual fourth argument saved by the renderer to the camera
+    // reloaded for both yaw and pitch. Allow the stack frame itself to move.
+    auto saved=Pattern("48c1f8064c898c24????????490fafc0488d0c48").unique(world,renderer,"camera argument");
+    auto yaw=Pattern("488b8424????????4c8d8424????????488d9424????????c5fa104020e8????????")
+        .unique(world,renderer,"world camera yaw");
+    auto pitch=Pattern("488b8424????????4c8d8424????????488d9424????????c5fa10b424????????c57a108c24????????c5fa104024e8????????")
+        .unique(world,renderer,"world camera pitch");
+    require(g.value(saved+8)==g.value(yaw+4) && g.value(saved+8)==g.value(pitch+4) &&
+            callee(g,yaw+29)==callee(g,pitch+47), "World camera argument or angle layout changed");
+    out.renderer=renderer;
+    out.gameplay_callers={first+46,second+54};
+
+    auto mode=site(g,"cab mode comparison",
+        "4183bc24????????010f84????????0fb69c24????????84db0f84????????c5fa109c24????????31db");
+    auto check=site(g,"cab mode and seat check",
+        "418bac24????????85ed0f94c009c30fb6d34c89e1e8????????80bc24????????0074??0fb69424????????4c89e1e8????????4c89e1e8????????84c0");
+    require(g.owner(check).rva==g.owner(mode).rva && field(g,mode+4)==field(g,check+4),
+            "Camera mode reads disagree");
+    out.camera_mode_offset=field(g,mode+4);
+    out.occupied=entry(g,"vehicle occupant helper",
+        "534883ec304989ca83b9????????0274??31c04883c4305bc30f1f80000000008b81????????85c078??4c8b81????????4c8b99????????4889c34d29c349c1fb034c39d873??498b14c04885d20f84????????");
+    out.blocked=callee(g,check+55);
+    auto helper=g.region(out.blocked,g.owner(out.blocked).size,executable);
+    require(Pattern(
+        "4883ec384989ca83b9????????0274??31c04883c438c3660f1f8400000000008b81????????85c078??4c8b89????????4c8b99????????4d29cb49c1fb034c39d873??498b14c14885d274??4c8b81????????4c894c24284c89c14c89442420e8????????4885c074??496392????????490392????????4c39da73??4c8b4c2428498b0cd14885c974??4c8b442420498b4010").matches(helper), "Changed cab exclusion helper");
+    Pattern("8b80????????c1e81f4883c438c3").unique(helper,out.blocked,"cab exclusion result");
+    out.player_mode_offset=field(g,out.occupied+10);
+    out.seat_offset=field(g,out.occupied+34);
+    require(out.player_mode_offset==field(g,out.blocked+9) &&
+            out.seat_offset==field(g,out.blocked+34) && out.seat_offset+4==out.player_mode_offset &&
+            field(g,out.occupied+45)==field(g,out.blocked+45) &&
+            field(g,out.occupied+52)==field(g,out.blocked+52) &&
+            field(g,out.occupied+45)+8==field(g,out.occupied+52) &&
+            out.camera_mode_offset>out.player_mode_offset,
+            "Inconsistent cab and seat layout");
+
+    try { resolve_roll(g,out); }
+    catch (const std::runtime_error& e) { out.roll_error=e.what(); }
+    try {
+        auto tick=field(g,first+23);
+        require(tick==field(g,second+27), "Simulation ticks disagree");
+        resolve_plates(g,out,mode,tick);
+    } catch (const std::runtime_error& e) { out.name_error=e.what(); }
+    try { out.ui=resolve_ui(g); }
+    catch (const std::runtime_error& e) { out.ui_error=e.what(); }
+    return out;
+}
+}

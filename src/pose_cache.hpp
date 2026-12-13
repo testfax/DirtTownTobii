@@ -1,0 +1,30 @@
+#pragma once
+#include "camera_hook.hpp"
+#include <mutex>
+
+namespace dirt_town_tobii {
+// UI and world draws can be on different threads. Never wait on the other
+// draw. A miss costs one ordinary tracking sample. Consume even on mismatch.
+class PoseCache {
+    std::mutex mutex;
+    const void *world = nullptr, *camera = nullptr;
+    uint32_t tick = 0;
+    double stamp = 0;
+    CameraOffset pose{};
+public:
+    void save(const void* sim, const void* view, uint32_t step, double now, CameraOffset value) {
+        std::unique_lock lock(mutex, std::try_to_lock);
+        if (!lock) return;
+        world=sim; camera=view; tick=step; stamp=now; pose=value;
+    }
+    bool take(const void* sim, const void* view, uint32_t step, double now, CameraOffset& value) {
+        std::unique_lock lock(mutex, std::try_to_lock);
+        if (!lock) return false;
+        const bool match = world && world==sim && camera==view && tick==step &&
+                           now>=stamp && now-stamp<0.1;
+        world=nullptr;
+        if (match) value=pose;
+        return match;
+    }
+};
+}
