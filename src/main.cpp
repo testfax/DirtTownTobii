@@ -326,6 +326,8 @@ void menu_draw(void* context, NativeMenuUi& ui) {
     auto& tracking = settings.tracking;
     bool modified = false;
     ui.text("Head tracking controls", MenuTextTone::Muted);
+    if (!camera_hook_ready())
+        ui.text("Camera tracking unavailable. You can still edit your settings.", MenuTextTone::Warning);
     const auto source = runtime.tracker.active_source();
     ui.text(runtime.output.receiving ?
         (source == TrackingSource::FreeTrack ? "Tracking source: FreeTrack" : "Tracking source: UDP") :
@@ -476,12 +478,15 @@ DWORD WINAPI initialize(void*) {
             log_message(("Listening exclusively on 127.0.0.1:" + std::to_string(runtime->settings.port) + ".").c_str());
         else log_message(runtime->tracker.udp_error().c_str());
         log_message("FreeTrack input enabled. The first live source is selected automatically.");
-        if (!install_camera_hook(provide_camera, runtime.get(), log_message)) {
+        const bool camera = install_camera_hook(provide_camera, runtime.get(), log_message);
+        if (!camera) log_message("Camera hook was not enabled. See the preceding error.");
+        const bool menu = install_native_menu(menu_draw, menu_frame, runtime.get(), log_message);
+        if (!camera && !menu) {
             if (runtime->save_event) CloseHandle(runtime->save_event);
-            log_message("Camera hook was not enabled. See the preceding error."); signal_result(false); return 1;
+            signal_result(false);
+            return 1;
         }
-        // The camera hook already owns this process-lifetime context, including
-        // if the optional settings UI cannot be installed.
+        // Either the camera or the controls panel can own this context.
         Runtime* live = runtime.release();
         if (live->save_event) {
             HANDLE writer = CreateThread(nullptr, 0, settings_writer, live, 0, nullptr);
@@ -496,12 +501,17 @@ DWORD WINAPI initialize(void*) {
             changed(*live);
             log_message("Applied requested tracking defaults once; preserving bindings, inversions and unrelated settings.");
         }
-        if (!install_native_menu(menu_draw, menu_frame, live, log_message))
+        if (!menu)
             log_message("Optional controls panel unavailable. Camera tracking and saved keyboard/mouse/joystick bindings remain active.");
         else {
             const auto name = L"Local\\DirtTownTobiiControlsReady-" + std::to_wstring(GetCurrentProcessId());
             live->controls_ready_event = CreateEventW(nullptr, TRUE, TRUE, name.c_str());
             if (live->controls_ready_event) SetEvent(live->controls_ready_event);
+        }
+        if (!camera) {
+            log_message("Settings available. The game will use its normal camera.");
+            signal_result(false);
+            return 1;
         }
         log_message(native_menu_ready() ?
             "Camera hook ready. Default keys: F6 recenter, Shift+F6 toggle. Open Settings to edit." :

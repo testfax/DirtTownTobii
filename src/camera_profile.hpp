@@ -22,14 +22,34 @@ struct CameraAddresses {
     uint32_t renderer = 0, occupied = 0, blocked = 0;
     uint32_t camera_mode_offset = 0, player_mode_offset = 0, seat_offset = 0;
     std::array<uint32_t, 2> gameplay_callers{};
+    // A redirected call must be confirmed by Mod Loader before tracking starts.
+    int redirected_call = -1;
     uint32_t projection = 0, vertex_uniforms = 0, fragment_uniforms = 0;
     uint32_t name_draw = 0, name_return = 0, camera_offset = 0, tick_offset = 0;
     UiAddresses ui{};
-    std::string roll_error, name_error, ui_error;
+    std::string camera_error, roll_error, name_error, ui_error;
 };
 
 // Accept a raw PE file for offline tests or the Windows loader's mapped image.
-// A missing or ambiguous core target rejects the camera before any hook.
-// Optional groups publish their addresses together only on complete validation.
-CameraAddresses resolve_camera_addresses(std::string_view image, uintptr_t mapped_base);
+// Malformed PE data throws. Camera and Settings publish independently.
+CameraAddresses resolve_camera_addresses(std::string_view image, uintptr_t mapped_base,
+                                          bool loader_chaining = false);
+
+// Each call can have a different previous mod. Keep both continuations alive
+// even on partial failure, since HookCall has no unregistration operation.
+struct RenderChain {
+    std::array<void*, 2> next{};
+    template<class HookCall>
+    bool attach(const CameraAddresses& a, HookCall hook, std::array<void*, 2> callbacks) {
+        if (!a.renderer || !a.camera_error.empty() || next[0] || next[1]) return false;
+        // Confirm a pre-existing redirect first. Only the loader knows the
+        // original target. Never follow or invoke a stub found by scanning.
+        const unsigned first = a.redirected_call == 1 ? 1 : 0;
+        for (unsigned i : {first, 1u - first}) {
+            if (!hook("DirtTownTobii", a.gameplay_callers[i] - 5, a.renderer,
+                      callbacks[i], &next[i]) || !next[i]) return false;
+        }
+        return true;
+    }
+};
 }

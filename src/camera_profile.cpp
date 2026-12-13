@@ -110,8 +110,15 @@ class GameImage {
     uint32_t value(uint32_t rva) const {
         return read<uint32_t>(region(rva, 4, executable), 0);
     }
+    int64_t destination(uint32_t operand) const {
+        return int64_t(operand) + 4 + read<int32_t>(region(operand, 4, executable), 0);
+    }
+    bool outside_image(uint32_t operand) const {
+        auto address = destination(operand);
+        return address < 0 || uint64_t(address) >= bytes.size();
+    }
     uint32_t relative(uint32_t operand) const {
-        auto address = int64_t(operand) + 4 + read<int32_t>(region(operand, 4, executable), 0);
+        auto address = destination(operand);
         if (address <= 0 || address > UINT32_MAX) throw std::runtime_error("Invalid relative reference");
         return uint32_t(address);
     }
@@ -281,18 +288,28 @@ void resolve_plates(const GameImage& g, CameraAddresses& out, uint32_t mode_site
     out.name_return=setup+82;
     out.tick_offset=tick;
 }
-} // namespace
-
-CameraAddresses resolve_camera_addresses(std::string_view image, uintptr_t mapped_base) {
-    GameImage g(image,mapped_base);
+CameraAddresses resolve_camera(const GameImage& g, bool loader_chaining) {
     CameraAddresses out;
     auto first=site(g,"primary gameplay renderer call",
         "4c8b4308488b0b4989f948896c24284889f2c4c14a2ab0????????c5ca5e35????????c5fa11742420e8????????90c5f810b424????????");
     auto second=site(g,"alternate gameplay renderer call",
         "488b1e4c8b460848896c2428c5f857c04889fa4889d9c4c17a2a80????????c5fa5e05????????c5fa114424204c8b4e18e8????????904881c4????????5b5e5f5d");
-    auto renderer=callee(g,first+41);
-    require(renderer==callee(g,second+49) && g.owner(first).rva!=g.owner(second).rva,
-            "Gameplay render calls disagree");
+    require(g.owner(first).rva!=g.owner(second).rva, "Gameplay render callers overlap");
+    // Mod Loader can route one E8 to a stub above or below the game image.
+    // Keep the surrounding patterns, the other direct call and all renderer
+    // checks mandatory. In-image mismatches must still fail immediately.
+    const uint32_t calls[] = {first+41,second+49};
+    uint32_t renderer = 0;
+    for (int i=0; i<2; ++i) {
+        if (loader_chaining && g.outside_image(calls[i]+1)) {
+            require(out.redirected_call<0, "No direct gameplay renderer call to verify");
+            out.redirected_call=i;
+            continue;
+        }
+        auto target=callee(g,calls[i]);
+        require(!renderer || renderer==target, "Gameplay render calls disagree");
+        renderer=target;
+    }
     auto world=g.region(renderer,g.owner(renderer).size,executable);
     require(Pattern("4157b8????????41564155415455575653e8????????4829c4c5f811b424????????").matches(world),
             "Changed world renderer");
@@ -339,6 +356,15 @@ CameraAddresses resolve_camera_addresses(std::string_view image, uintptr_t mappe
         require(tick==field(g,second+27), "Simulation ticks disagree");
         resolve_plates(g,out,mode,tick);
     } catch (const std::runtime_error& e) { out.name_error=e.what(); }
+    return out;
+}
+} // namespace
+
+CameraAddresses resolve_camera_addresses(std::string_view image, uintptr_t mapped_base, bool loader_chaining) {
+    GameImage g(image,mapped_base);
+    CameraAddresses out;
+    try { out=resolve_camera(g,mapped_base && loader_chaining); }
+    catch (const std::runtime_error& e) { out.camera_error=e.what(); }
     try { out.ui=resolve_ui(g); }
     catch (const std::runtime_error& e) { out.ui_error=e.what(); }
     return out;

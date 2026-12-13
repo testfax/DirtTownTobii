@@ -240,12 +240,18 @@ void draw_panel(float width, float height) {
 void general_detour(const void* title) {
     const auto caller = DTT_UI_CALLER;
     original_general(title);
-    if (!is_ready.load(std::memory_order_acquire) || caller!=general_return || drawing) return;
+    // HookCall already identifies the Settings site, even through another
+    // mod. Only the general function hook needs the return-address filter.
+    if (!is_ready.load(std::memory_order_acquire) || (general_return && caller!=general_return) || drawing) return;
     const auto* io=static_cast<const unsigned char*>(api.get_io());
     std::array<std::int32_t,4> state{};
     if (!io || !readable(io-0x30+4,state.data(),sizeof(state)) || state[0]<0 ||
         state[1]==state[0] || state[3]==state[0]) return;
     static thread_local int32_t previous=-1;
+    if (primary_io!=io) {
+        primary_io=io;
+        previous=last_frame=-1;
+    }
     if (previous==state[0]) return;
     previous=state[0];
     const float font=api.font_size();
@@ -271,6 +277,8 @@ void general_detour(const void* title) {
         is_open.store(!is_open.load());
     const Vec2 after{start.x,std::max(unpacked(api.cursor()).y,start.y+font*1.88f)};
     api.set_cursor(&after);
+    static bool reported = false;
+    if (!reported) { reported = true; log("Tobii Settings row drawn under General."); }
 }
 
 void native_render_detour() {
@@ -405,12 +413,13 @@ bool install_native_menu(MenuDrawCallback draw, MenuFrameCallback frame,
                          void* context, CameraLogger logger) {
     if (is_ready.load()) return true;
     log_callback = logger;
-    if (!camera_hook_ready()) {
-        log("Tobii settings skipped: the native camera functions have not passed verification.");
-        return false;
-    }
     const auto& verified = native_ui_addresses();
     if (!verified.general_call) return false;
+    const auto init = MH_Initialize();
+    if (init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED) {
+        log("Tobii Settings unavailable. MinHook initialization failed.");
+        return false;
+    }
     bind_api(verified);
     loader=MLBind();
     LARGE_INTEGER frequency{};
@@ -429,6 +438,7 @@ bool install_native_menu(MenuDrawCallback draw, MenuFrameCallback frame,
     if (loader && loader->version>=2 && loader->HookCall) {
         attached=loader->HookCall("DirtTownTobii",verified.general_call,verified[Ui::General],
             reinterpret_cast<void*>(&general_detour),reinterpret_cast<void**>(&original_general))!=0;
+        if (attached) general_return=nullptr;
     } else if (MH_CreateHook(general_target,reinterpret_cast<void*>(&general_detour),
                              reinterpret_cast<void**>(&original_general))==MH_OK) {
         attached=MH_EnableHook(general_target)==MH_OK;
@@ -436,7 +446,7 @@ bool install_native_menu(MenuDrawCallback draw, MenuFrameCallback frame,
     }
     if (!attached) {
         MH_DisableHook(render_target);
-        log("Settings header unavailable. Camera tracking remains active.");
+        log("Settings header unavailable.");
         return false;
     }
     cursor_ready.store(loader && loader->FreeMouse);

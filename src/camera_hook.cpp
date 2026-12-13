@@ -4,6 +4,7 @@
 #include "native_menu.hpp"
 #include "pose_cache.hpp"
 #include <MinHook.h>
+#include <modloader.h>
 #include "camera_hook.hpp"
 #include "camera_math.hpp"
 #include "roll_math.hpp"
@@ -28,6 +29,7 @@ using NativeRender = void (*)(void*, void*, void*, const void*, float, void*);
 using NativeProjection = void* (*)(void*, const void*, float, float);
 using NativeUniform = void (*)(void*, std::uint32_t, const void*, std::uint32_t);
 NativeRender original_render = nullptr;
+RenderChain render_chain;
 NativeProjection original_projection = nullptr;
 NativeUniform original_vertex_uniform = nullptr, original_fragment_uniform = nullptr;
 std::array<void*, 5> hook_targets{};
@@ -210,13 +212,12 @@ void name_hook(void* ui, void* list, const void* camera) {
     original_name(ui,list,final_camera);
 }
 
-void render_hook(void* renderer, void* command, void* world, const void* camera, float time, void* extra) {
-    const uintptr_t caller = reinterpret_cast<uintptr_t>(DTT_CALLER) - module_base;
-    if (nested || !ready.load(std::memory_order_acquire) ||
-        (caller != addresses.gameplay_callers[0] && caller != addresses.gameplay_callers[1])) {
+void render_with_camera(NativeRender next, bool gameplay, void* renderer, void* command,
+                        void* world, const void* camera, float time, void* extra) {
+    if (nested || !ready.load(std::memory_order_acquire) || !gameplay) {
         // Nested/auxiliary renders must never inherit a primary roll context.
         RollScope scope(nullptr);
-        original_render(renderer, command, world, camera, time, extra);
+        next(renderer, command, world, camera, time, extra);
         return;
     }
     DrawScope draw;
@@ -256,10 +257,25 @@ void render_hook(void* renderer, void* command, void* world, const void* camera,
         log("Camera tracking stopped after an unexpected provider error");
     }
     RollScope scope(use_roll ? &roll_context : nullptr);
-    original_render(renderer, command, world, final_camera, time, extra);
+    next(renderer, command, world, final_camera, time, extra);
+}
+
+template<unsigned Index>
+void gameplay_hook(void* renderer, void* command, void* world, const void* camera, float time, void* extra) {
+    // The loader scopes this callback to a verified gameplay call site.
+    // Another mod may be between this callback and the stock renderer.
+    render_with_camera(reinterpret_cast<NativeRender>(render_chain.next[Index]), true,
+                       renderer, command, world, camera, time, extra);
+}
+
+void render_hook(void* renderer, void* command, void* world, const void* camera, float time, void* extra) {
+    const uintptr_t caller = reinterpret_cast<uintptr_t>(DTT_CALLER) - module_base;
+    const bool gameplay = caller==addresses.gameplay_callers[0] || caller==addresses.gameplay_callers[1];
+    render_with_camera(original_render, gameplay, renderer, command, world, camera, time, extra);
 }
 
 bool any_camera_hooks() {
+    if (render_chain.next[0] || render_chain.next[1]) return true;
     for (void* target : hook_targets) if (target) return true;
     return false;
 }
@@ -286,10 +302,13 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
     try {
         module_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         const auto image = snapshot_module(module_base);
-        addresses = resolve_camera_addresses({image.data(),image.size()},module_base);
+        const auto* loader = MLBind();
+        const bool chain = loader && loader->version >= 2 && loader->HookCall;
+        addresses = resolve_camera_addresses({image.data(),image.size()},module_base,chain);
+        if (!addresses.ui_error.empty()) log("Settings unavailable: " + addresses.ui_error);
+        if (!addresses.camera_error.empty()) throw std::runtime_error(addresses.camera_error);
         occupied=reinterpret_cast<Occupied>(module_base+addresses.occupied);
         blocked=reinterpret_cast<Blocked>(module_base+addresses.blocked);
-        if (!addresses.ui_error.empty()) log("Settings unavailable: " + addresses.ui_error);
         LARGE_INTEGER frequency{};
         if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0)
             throw std::runtime_error("High-resolution timer unavailable");
@@ -305,8 +324,16 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
                 throw std::runtime_error(std::string("Camera hook creation failed: ") + MH_StatusToString(status));
             hook_targets[index] = target;
         };
-        create(0, addresses.renderer, reinterpret_cast<void*>(&render_hook),
-               reinterpret_cast<void**>(&original_render));
+        if (chain) {
+            if (!render_chain.attach(addresses, loader->HookCall,
+                    {reinterpret_cast<void*>(&gameplay_hook<0>), reinterpret_cast<void*>(&gameplay_hook<1>)}))
+                throw std::runtime_error("Mod Loader rejected a gameplay render call. See mods/modloader.log.");
+            log(addresses.redirected_call >= 0 ? "Gameplay render calls verified. Chained with an existing mod."
+                                               : "Gameplay render calls verified by Mod Loader.");
+        } else {
+            create(0, addresses.renderer, reinterpret_cast<void*>(&render_hook),
+                   reinterpret_cast<void**>(&original_render));
+        }
         auto enable = [&](unsigned index) {
             activation_attempted = true;
             const auto status = MH_EnableHook(hook_targets[index]);
@@ -336,7 +363,7 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
             names_enabled=true;
             log("Multiplayer nameplate camera sync enabled.");
         } catch (const std::exception& e) { log(std::string("Nameplate sync unavailable: ")+e.what()); }
-        enable(0);
+        if (!chain) enable(0);
         ready.store(true, std::memory_order_release);
         char details[384];
         std::snprintf(details, sizeof(details), "Startup scan passed. Renderer=0x%X, gameplay returns=0x%X/0x%X, mode/player/seat=0x%X/0x%X/0x%X, camera/tick=0x%X/0x%X",
