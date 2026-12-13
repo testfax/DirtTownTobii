@@ -1,18 +1,21 @@
 .intel_syntax noprefix
 .text
+.include "offsets.inc"
+/* Use one pose for the world and nameplates only on the same camera,
+   simulation instance and tick. The game owns both draws. */
 .macro namecheck
  mov r10,[rip+base]
- add r10,0x8a916b
+ add r10,PLATE_RETURN
  cmp [rbp+0x238],r10
 .endm
 install:
  cmp dword ptr [rip+profile],3
  jne done
  mov rcx,[rip+base]
- movabs rax,0x9c8b480095c465e8
- cmp [rcx+0x8a9166],rax
+ movabs rax,PLATE_CODE
+ cmp [rcx+PLATE_CALL],rax
  jne done
- add rcx,0x12055d0
+ add rcx,PLATE_DRAW
  movabs rax,0x5441554156415741
  cmp [rcx],rax
  jne done
@@ -22,7 +25,7 @@ install:
  test eax,eax
  jne done
  mov rcx,[rip+base]
- add rcx,0x12055d0
+ add rcx,PLATE_DRAW
  mov [rip+target],rcx
  call enable
  test eax,eax
@@ -50,7 +53,7 @@ cleanup:
  jmp removed
 entry:
  mov rax,[rip+base]
- add rax,0x8a916b
+ add rax,PLATE_RETURN
  cmp [rsp],rax
  jne plain
  cmp byte ptr [rip+ready],1
@@ -61,12 +64,12 @@ entry:
  cmp byte ptr [r10+8],0
  jne plain
  mov r9,r8
- lea r8,[r9-0x35ba0]
+ lea r8,[r9-CAMERA_FIELD]
  jmp render
 plain:
  jmp [rip+original]
 gate:
- cmp rcx,0x8a916b
+ cmp rcx,PLATE_RETURN
  je accepted
  mov edx,[rip+caller]
  jmp gate_next
@@ -80,7 +83,7 @@ sample:
  jne fresh
  cmp [rip+sim],rsi
  jne fresh
- mov edx,[rsi+0x173a4]
+ mov edx,[rsi+TICK_FIELD]
  cmp [rip+tick],edx
  jne fresh
  lea rdx,[rip+pose]
@@ -93,7 +96,7 @@ save:
  namecheck
  jne checks
  mov [rip+sim],rsi
- mov edx,[rsi+0x173a4]
+ mov edx,[rsi+TICK_FIELD]
  mov [rip+tick],edx
  lea rcx,[rip+pose]
  lea rdx,[rsp+0xe8]
@@ -133,4 +136,4 @@ draw:
  mov r8,r14
  call [rip+original]
  jmp finish
-message: .asciz "Multiplayer nameplate camera sync enabled (test 2)."
+message: .asciz "Multiplayer nameplate camera sync enabled (27345207)."

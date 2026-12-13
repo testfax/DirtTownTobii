@@ -1,34 +1,30 @@
-DIRT TOWN TOBII v1.2.1 — SETTINGS ROW
-==============================================
-Mod version: 1.2.1
-Game: public 0.2.0 / Steam build 27290801 | Windows 64-bit | Mod Loader 2.4.0
+DIRT TOWN TOBII 1.2.2
+Windows x64 | Dirt Town 0.2.0 | Steam 27345207 | 3c3449b46d64
 
-INSTALLATION
-1. Close Dirt Town completely.
-2. Back up mods\DirtTownTobii\DirtTownTobii.ini if customized.
-3. Extract this archive's DirtTownTobii folder into Dirt Town\mods\,
-   replacing the existing four files.
-4. Restore your saved INI if you have custom tracking settings/bindings.
-5. Start Dirt Town normally through Steam. Go to Settings.
+Install or update
 
-TOBII CONFIGURATION
-Settings -> Tobii Eye Tracker 5 and 6 -> EDIT
-Configure tracking and keybinds in the Tobii settings panel.
-No separate Escape/main-menu Tobii button and no hotkey to open the panel.
+1. Close Dirt Town. Back up your existing DirtTownTobii folder outside mods.
+2. Install a compatible Dirt Town Mod Loader. Version 4.0.0 supports this build.
+3. Download DirtTownTobii.zip from the v1.2.2 release. Extract it into the
+   game's mods folder. Replace both DirtTownTobii.dll and mod.toml in
+   mods\DirtTownTobii. The old manifest targets the December 10 build.
+4. Keep your existing DirtTownTobii.ini. The update leaves it untouched.
+5. Start Dirt Town through Steam and open Settings > Tobii Eye Tracker 5 and 6
+   > Edit. Enter a vehicle cab to test tracking.
 
-EXISTING SETTINGS ROW LAYOUT
-- Edit is aligned with the native Controls Edit button column.
-- Dotted leader uses muted drawn dots, not font-rendered periods.
-- Row vertical position follows the spacing rhythm of adjacent Settings rows.
-- The existing working Settings hook, camera and keybinds are unchanged.
+Default controls
 
-LOG FILE
-mods\DirtTownTobii\DirtTownTobii.log
-The log is overwritten when the next game process starts (the existing behavior).
+F6 recenters the view. Shift+F6 toggles tracking.
 
-VERSION 1.2.1
-- Version references updated in DLL, mod.toml, INI, and instructions.
-- Working Settings Edit button, tracking, and bindings are unchanged.
+Troubleshooting
 
-SOURCE CODE
+Check mods\modloader.log for the game build ID and the loaded plugin.
+Save mods\DirtTownTobii\DirtTownTobii.log before restarting the game.
+The first startup line should identify v1.2.2. The game rewrites the log on launch.
+
+Source and releases
+
 https://github.com/testfax/DirtTownTobii
+https://github.com/testfax/DirtTownTobii/releases/tag/v1.2.2
+
+DirtTownTobii.previous.dll is a build input. Keep it outside the mods folder.
