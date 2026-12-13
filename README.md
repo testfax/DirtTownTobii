@@ -1,92 +1,64 @@
-# Dirt Town Tobii 1.2.2
+# Dirt Town Tobii 2.0.0
 
-Windows x64 • December 13, 2026 • Steam 27345207 • Dirt Town 0.2.0 • `3c3449b46d64`
+Windows x64 head tracking for Dirt Town vehicle cabs. The plugin accepts OpenTrack UDP on 127.0.0.1 port 4243 and FreeTrack shared memory. It selects the first live input. Existing bindings and the INI format are supported.
 
-## Install
+[Download DirtTownTobii.zip](https://github.com/testfax/DirtTownTobii/releases/download/v2.0.0/DirtTownTobii.zip) · [Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.0) · [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader/releases)
 
-Use a compatible Dirt Town Mod Loader. Version 4.0.0 recognizes this build.
-The manifest retains the plugin's existing minimum API requirement. An older
-loader may lack support for the game update.
+## Install or upgrade
 
-1. Close Dirt Town and back up your installed Tobii folder outside the game directory.
-2. Extract the player ZIP into the game's `mods` directory. Merge the
-   `DirtTownTobii` folder and replace **both** `DirtTownTobii.dll` and `mod.toml`.
-3. Leave your existing `DirtTownTobii.ini` in place. A sample is provided here
-   for a fresh installation. Keep a single active copy of the mod.
-4. Start the game through Steam. Open **Settings → Tobii Eye Tracker 5 and 6 → Edit**.
-   F6 recenters and Shift+F6 toggles tracking with the default bindings.
+1. Close Dirt Town. Back up your existing Tobii folder outside the game's mods folder.
+2. Use a Mod Loader release that recognizes your game build. Loader 4.0.0 recognizes Steam builds 27290801 and 27345207.
+3. Extract the player ZIP into the game's mods folder. Replace **both** files in `mods/DirtTownTobii/`. The old `mod.toml` restricts the plugin to one game build. Keep only one copy of the mod.
+4. Keep your `DirtTownTobii.ini`. The ZIP contains only the DLL and manifest. Fresh installs can use the built-in defaults.
+5. Start tracking and launch the game through Steam. Open **Settings → Tobii Eye Tracker 5 and 6 → Edit** to adjust controls. Enter an occupied vehicle cab and center your head.
 
-The release ZIP leaves custom settings untouched. Installing the DLL alone
-with the old manifest can cause Mod Loader 4.0.0 to skip the plugin.
-
-## Build from the supplied source
-
-This is the project's Python and GNU x86-64 assembly build. It uses the same
-precompiled Windows base as the 1.2.1 repository. The included
-`DirtTownTobii.previous.dll` supplies the existing tracking receiver, filtering,
-input, drawing and other native code. Keep that build input outside the mods
-directory. Rebuilding the base's original C++ code is outside this source tree.
-
-On x86-64 Linux or WSL with Python 3.9+ and GNU binutils, open this folder and run
-
-```sh
-python3 build.py
-python3 test.py
-```
-
-Outputs are `build/DirtTownTobii.dll` and `build/DirtTownTobii.zip`.
-The build verifies the base, intermediate and final file hashes. When intentionally
-changing the output, update the reference digest in build.py after reviewing the
-changes and rerunning validation. The game executable is unnecessary for a build.
-
-The optional native tests require a C compiler driver such as GCC and a local
-copy of the Windows executable. Supply the previous executable as an optional
-second argument for a rejection test.
-
-```sh
-python3 test.py "/path/to/Dec13/dirttown.exe" "/path/to/Dec10/dirttown.exe"
-```
-
-The test runner uses the EXEs as read-only input data. It compiles the assembly
-with local test callbacks to check profile selection and pose sharing. The UI
-tests read the signature table and destinations from the finished DLL.
-Live Windows gameplay, Tobii hardware input and multiplayer rendering still
-require testing.
-
-## Changes in this release
-
-- Retargeted the camera, projection, view and seat checks to the December 13
-  executable. The new profile checks 18 values before use.
-- Updated 23 UI function signatures, two menu calls and the Settings header.
-  The UI checks the executable's SHA-256 and the native drawing targets.
-- Updated the multiplayer nameplate function, camera field and simulation tick.
-  The world draw can reuse a pose once for the same camera, simulation and tick.
-- Updated the mod manifest, startup log, INI template and Windows version resource.
-  OpenTrack UDP on port 4243, FreeTrack and saved binding formats remain unchanged.
-
-## Source layout
-
-| File | Purpose |
+| Default shortcut | Action |
 | --- | --- |
-| build.py | Assemble, link, build the Windows DLL and package the release |
-| profile_27345207.py | December 13 game targets, data fields, signatures and UI updates |
-| profile.s | Camera profile selection and native UI identity check |
-| sync.s and link.ld | World and nameplate pose sharing, native callback addresses |
-| settings.py and tobii_native_style.s | PE helpers and the existing native Settings row |
-| version_info.py | File and product version metadata |
-| test.py and test_native.s | Offline package, executable and native assembly tests |
+| F6 | Recenter |
+| Shift+F6 | Toggle tracking |
+
+## What changes after a game update
+
+The plugin checks the loaded game's code once at startup. It finds the renderer and cab functions by matching instruction patterns, verifies which functions call each other, and reads the game data offsets from those instructions. This lets compatible changes in addresses and layouts work without a new Tobii release. No signature scans run per frame.
+
+- The loader decides whether native plugins can start. [Loader 4.0.0 skips them on unrecognized builds](https://github.com/veilednet/DirtTownModLoader/blob/v4.0.0/docs/GAME_VERSIONS.md). Check for a loader update first.
+- If the core camera checks fail or give conflicting results, the game keeps its normal camera.
+- Roll, multiplayer nameplate alignment and Settings have separate checks. If one fails, the remaining verified features can still run. With Settings unavailable, close the game and edit the INI. If nameplate sync is unavailable, labels may move out of alignment.
+- A change to how the game passes camera data, draws the world or manages its UI may still require an update. Passing the scan cannot guarantee compatibility with an untested game build.
 
 ## Troubleshooting
 
-Look in `mods/modloader.log` for the detected game ID and loaded DLL. Copy
-`mods/DirtTownTobii/DirtTownTobii.log` before restarting. The startup line should
-identify 1.2.2. Look for `Camera hook ready` and
-`Multiplayer nameplate camera sync enabled (27345207)`.
-If the Settings row is missing, check the logged executable identity and UI
-signature status. Do not force this profile onto an unverified game build.
+Check `mods/modloader.log` to see if the loader started the plugin. Copy `mods/DirtTownTobii/DirtTownTobii.log` before restarting. Look for `DirtTownTobii 2.0.0`, `Startup scan passed` and `Camera hook ready`. If a feature is unavailable, the log identifies its failed check. Include the Steam build number and relevant log lines in [a bug report](https://github.com/testfax/DirtTownTobii/issues).
 
-## File identities
+## Build and test
 
-- Base DLL SHA-256 `c45e3d4d780c544342295dbe5feff826b149b2239d45da552ee22cd17d5df1be`
-- December 13 EXE SHA-256 `7591b6ba38a780c349a2e4f73e5a85c415ec5369a78e1aa24fbd988fd9fdc481`
-- Release DLL SHA-256 `7bc96871f50c56f183883cb675c9ae202afa0b9a2b8a7d2ae882abecd556c978`
+The full DLL builds from C++20 source. No precompiled Tobii base DLL, game installation, Python packages or network access are needed for the build. Use Python 3.9+ and the x64 LLVM-MinGW toolchain with UCRT. The release was cross-compiled on Linux with LLVM-MinGW 20261202. For the portable tests install a native C++20 compiler such as GCC 14.
+
+```sh
+python3 build.py --toolchain /path/to/llvm-mingw/bin
+python3 test.py --package
+```
+
+The build produces `build/DirtTownTobii.dll`, `build/DirtTownTobii.zip` and its SHA-256 checksum. The test runner also accepts local game executables as read-only data.
+
+```sh
+python3 test.py --package /path/to/Dec10/dirttown.exe /path/to/Dec13/dirttown.exe
+```
+
+The resolver tests compare actual addresses on both builds, then move all mapped sections, change build IDs and field offsets, and introduce conflicting or damaged targets in memory. A different executable can be supplied for a diagnostic scan. It has no expected-address fixture. The tests never run or distribute the game.
+
+| Steam build | Game ID | Offline check |
+| --- | --- | --- |
+| 27290801 | `5c25db8fe242` | Camera, roll, Settings and nameplate targets verified |
+| 27345207 | `3c3449b46d64` | Camera, roll, Settings and nameplate targets verified |
+
+These are offline results. Live Windows gameplay, Tobii hardware, Settings interaction and multiplayer visuals still need in-game verification.
+
+## Source
+
+- [Startup resolver](src/camera_profile.cpp) and [UI signatures](src/ui_signatures.inc)
+- [Camera integration](src/camera_hook.cpp) and [single-use pose sharing](src/pose_cache.hpp)
+- [Settings panel](src/native_menu.cpp) and [input configuration](src/app_settings.cpp)
+- [Offline tests](tests) and [third-party notices](licenses)
+
+The tracking and controls code comes from this project's [1.1.4 source](https://github.com/testfax/DirtTownTobii/tree/v1.1.4), with the later Settings row and nameplate behavior implemented in C++. The loader API header comes from [Mod Loader 4.0.0](https://github.com/veilednet/DirtTownModLoader/tree/v4.0.0/sdk). See [LICENSE.txt](LICENSE.txt).
