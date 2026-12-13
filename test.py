@@ -15,10 +15,11 @@ def check_package():
     pe=struct.unpack_from('<I',dll,60)[0]
     assert dll[:2]==b'MZ' and dll[pe:pe+6]==b'PE\0\0\x64\x86'
     assert struct.unpack_from('<H',dll,pe+22)[0] & 0x2000
-    assert '2.0.0'.encode('utf-16le') in dll and b'DirtTownTobii 2.0.0 starting' in dll
+    assert '2.0.1'.encode('utf-16le') in dll and b'DirtTownTobii 2.0.1 starting' in dll
     assert b'ModLoaderApi' in dll and b'Startup scan passed' in dll
-    assert b'version = "2.0.0"' in manifest and b'game' not in manifest
-    package=Path('build/DirtTownTobii.zip')
+    assert b'Forward cab reset ready' in dll and b'events = ["camera"]' in manifest
+    assert b'version = "2.0.1"' in manifest and b'game' not in manifest
+    package=Path('build/DirtTownTobii-2.0.1.zip')
     with zipfile.ZipFile(package) as z:
         assert z.testzip() is None
         assert z.namelist()==['DirtTownTobii/DirtTownTobii.dll','DirtTownTobii/mod.toml']

@@ -1,21 +1,29 @@
-# Dirt Town Tobii 2.0.0
+# Dirt Town Tobii 2.0.1
 
 Windows x64 head tracking for Dirt Town vehicle cabs. The plugin accepts OpenTrack UDP on 127.0.0.1 port 4243 and FreeTrack shared memory. It selects the first live input. Existing bindings and the INI format are supported.
 
-[Download DirtTownTobii.zip](https://github.com/testfax/DirtTownTobii/releases/download/v2.0.0/DirtTownTobii.zip) · [Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.0) · [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader/releases)
+[Download DirtTownTobii-2.0.1.zip](https://github.com/testfax/DirtTownTobii/releases/download/v2.0.1/DirtTownTobii-2.0.1.zip) · [Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.1) · [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader/releases)
 
 ## Install or upgrade
 
 1. Close Dirt Town. Back up your existing Tobii folder outside the game's mods folder.
 2. Use a Mod Loader release that recognizes your game build. Loader 4.0.0 recognizes Steam builds 27290801 and 27345207.
-3. Extract the player ZIP into the game's mods folder. Replace **both** files in `mods/DirtTownTobii/`. The old `mod.toml` restricts the plugin to one game build. Keep only one copy of the mod.
+3. Extract the player ZIP into the game's mods folder. Replace **both** files in `mods/DirtTownTobii/`. The updated `mod.toml` requests the camera event used for cab resets. Keep only one copy of the mod.
 4. Keep your `DirtTownTobii.ini`. The ZIP contains only the DLL and manifest. Fresh installs can use the built-in defaults.
 5. Start tracking and launch the game through Steam. Open **Settings → Tobii Eye Tracker 5 and 6 → Edit** to adjust controls. Enter an occupied vehicle cab and center your head.
 
 | Default shortcut | Action |
 | --- | --- |
-| F6 | Recenter |
+| F6 | Center the tracker and restore the vehicle's forward cab view |
 | Shift+F6 | Toggle tracking |
+
+## Forward cab reset
+
+Face the monitor and press your recenter binding or click **Re-center now**. Dirt Town restores the current vehicle's default cab direction, even if you previously looked sideways or up with the mouse. A reset waits for an occupied cab with the game in focus, the Tobii panel closed and Look Behind released. You can move the mouse again immediately afterward.
+
+The same reset runs on initial live tracking, a change of tracking source while enabled, and any action that recalibrates the tracker, including the optional recenter on focus. Gradual posture correction leaves the mouse free. When tracking data is stale, a manual reset clears the camera offset while the tracker waits for a fresh pose.
+
+Look for `Forward cab reset ready` in the log. The first successful reset logs `Restored the vehicle's default forward cab view.` If the camera event is unavailable or the game's reset logic fails verification, the mod reports it in Settings and keeps tracker-only recentering.
 
 ## What changes after a game update
 
@@ -28,7 +36,7 @@ The plugin checks the loaded game's code once at startup. It finds the renderer 
 
 ## Troubleshooting
 
-Check `mods/modloader.log` to see if the loader started the plugin. Copy `mods/DirtTownTobii/DirtTownTobii.log` before restarting. Look for `DirtTownTobii 2.0.0`, `Startup scan passed` and `Camera hook ready`. If a feature is unavailable, the log identifies its failed check. Include the Steam build number and relevant log lines in [a bug report](https://github.com/testfax/DirtTownTobii/issues).
+Check `mods/modloader.log` to see if the loader started the plugin. Copy `mods/DirtTownTobii/DirtTownTobii.log` before restarting. Look for `DirtTownTobii 2.0.1`, `Startup scan passed` and `Camera hook ready`. If a feature is unavailable, the log identifies its failed check. Include the Steam build number and relevant log lines in [a bug report](https://github.com/testfax/DirtTownTobii/issues).
 
 ## Build and test
 
@@ -39,7 +47,7 @@ python3 build.py --toolchain /path/to/llvm-mingw/bin
 python3 test.py --package
 ```
 
-The build produces `build/DirtTownTobii.dll`, `build/DirtTownTobii.zip` and its SHA-256 checksum. The test runner also accepts local game executables as read-only data.
+The build produces `build/DirtTownTobii.dll`, `build/DirtTownTobii-2.0.1.zip` and its SHA-256 checksum. The test runner also accepts local game executables as read-only data.
 
 ```sh
 python3 test.py --package /path/to/Dec10/dirttown.exe /path/to/Dec13/dirttown.exe
