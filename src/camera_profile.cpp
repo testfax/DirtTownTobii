@@ -5,6 +5,7 @@
 // This file only identifies native desktop camera entry points. It has no VR code
 // or runtime dependency. See licenses/CameraResearch-MIT.txt.
 #include "camera_profile.hpp"
+#include "cab_center.hpp"
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -238,6 +239,55 @@ UiAddresses resolve_ui(const GameImage& g) {
     return result;
 }
 
+void resolve_cab_center(const GameImage& g, uint32_t mode_site, uint32_t mode) {
+    const auto frame=g.owner(mode_site);
+    const auto body=g.region(frame.rva,frame.size,executable);
+    auto at=[&](uint32_t rva, const char* pattern) {
+        Pattern p(pattern);
+        return rva>=frame.rva && rva-frame.rva<body.size() && p.matches(body.substr(rva-frame.rva));
+    };
+    // Follow the released Look Behind action to the short-tap branch. The
+    // held and released paths must use the same timer and threshold.
+    auto key=Pattern("ba150000004c89f9e8????????84c00f84????????c5fb10??24????????"
+                     "c5??58ac24????????c5fb11ac24????????c5fb10??24????????"
+                     "c5f92f??????????0f97c041388424????????742641888424????????"
+                     "41c68424????????0041c68424????????0041c78424????????00000000")
+        .unique(body,frame.rva,"Look Behind input");
+    auto tap=g.relative(key+17);
+    require(at(tap,"c5fb10??24????????c5f957c0c5f92f??0f86????????c5fb1005????????"
+                   "c5f92f??0f87????????48c78424????????00000000e9????????") &&
+            g.value(key+26)==g.value(key+44) && g.value(key+44)==g.value(key+53) &&
+            g.value(key+53)==g.value(tap+5) && g.value(tap+5)==g.value(tap+45) &&
+            g.relative(key+61)==g.relative(tap+27) &&
+            g.relative(tap+19)==key+48 && g.relative(tap+54)==key+48,
+            "Changed Look Behind timer");
+    auto select=g.relative(tap+37);
+    require(at(select,"418b8424????????83f8010f84????????85c00f85????????") &&
+            g.value(select+4)==mode && g.relative(select+21)==tap+41,
+            "Changed camera mode selection");
+    auto reset=g.relative(select+13);
+    require(at(reset,"49c78424????????0000000041c68424????????0041c68424????????00"
+                     "41c78424????????00000000e9????????") &&
+            g.relative(reset+43)==tap+41 && g.value(reset+4)==mode+CabCenter::look &&
+            g.value(reset+16)==mode+CabCenter::follow && g.value(reset+25)==mode+CabCenter::smooth &&
+            g.value(reset+34)==mode+CabCenter::elapsed && g.value(key+72)==mode+CabCenter::behind &&
+            g.value(key+82)==mode+CabCenter::behind &&
+            g.region(key+86,30,executable)==g.region(reset+12,30,executable),
+            "Changed native cab reset");
+
+    // ML_CAMERA passes the fourth argument. Confirm it is the controller
+    // whose mode and fields we just verified. The loader redirects the call.
+    auto save=Pattern("c4e37538e801c4e1f96e??48898424????????488d8424????????c5fe7fac24????????")
+        .unique(body,frame.rva,"camera controller pointer");
+    auto update=Pattern("4c8b8c24????????48c744242800000000488d9424????????4c8b8424????????"
+                        "c57a116424204c89e189442430e8????????0fb68424????????84c0")
+        .unique(body,frame.rva,"camera update");
+    auto load=at(save-20,"498d8424????????48c78424????????00000000") ? save-20 : save-8;
+    require(at(load,"498d8424????????") && g.value(load+4)==mode &&
+            g.value(save+15)==g.value(update+4) && save<key && key<update,
+            "Changed camera event argument");
+}
+
 void resolve_roll(const GameImage& g, CameraAddresses& out) {
     auto renderer = g.owner(out.renderer);
     auto body = g.region(renderer.rva,renderer.size,executable);
@@ -349,6 +399,8 @@ CameraAddresses resolve_camera(const GameImage& g, bool loader_chaining) {
             out.camera_mode_offset>out.player_mode_offset,
             "Inconsistent cab and seat layout");
 
+    try { resolve_cab_center(g,mode,out.camera_mode_offset); }
+    catch (const std::runtime_error& e) { out.center_error=e.what(); }
     try { resolve_roll(g,out); }
     catch (const std::runtime_error& e) { out.roll_error=e.what(); }
     try {

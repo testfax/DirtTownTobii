@@ -196,6 +196,7 @@ void update_tracking(Runtime& runtime, double now, double /*callback_dt*/, bool 
     runtime.foreground_last = foreground;
     runtime.tracker.set_enabled((runtime.settings.enabled || runtime.hold_active) && foreground);
     runtime.output = runtime.tracker.tick(step.now_seconds, step.dt_seconds);
+    if (runtime.output.reset_view) request_cab_center();
     const auto source = runtime.tracker.active_source();
     if ((runtime.output.receiving != runtime.receiving_last || source != runtime.source_last) &&
         now - runtime.previous_status_time >= 1.0) {
@@ -328,6 +329,8 @@ void menu_draw(void* context, NativeMenuUi& ui) {
     ui.text("Head tracking controls", MenuTextTone::Muted);
     if (!camera_hook_ready())
         ui.text("Camera tracking unavailable. You can still edit your settings.", MenuTextTone::Warning);
+    else if (!cab_center_ready())
+        ui.text("Forward cab reset unavailable. Check mod.toml and the Tobii log.", MenuTextTone::Warning);
     const auto source = runtime.tracker.active_source();
     ui.text(runtime.output.receiving ?
         (source == TrackingSource::FreeTrack ? "Tracking source: FreeTrack" : "Tracking source: UDP") :
@@ -350,6 +353,8 @@ void menu_draw(void* context, NativeMenuUi& ui) {
         runtime.tracker.recenter();
         modified = true;
     }
+    if (cab_center_ready())
+        ui.text("Re-center restores the vehicle's forward view when you return to the cab.", MenuTextTone::Muted);
     ui.text("Steady view reduces sensitivity and jitter; leaning and auto-centering turn off.", MenuTextTone::Muted);
     ui.spacer();
     ui.header("Tobii sensitivity");
@@ -459,7 +464,7 @@ DWORD WINAPI initialize(void*) {
         g_directory = module_directory();
         if (g_directory.empty()) { signal_result(false); return 1; }
         initialize_async_log(g_directory);
-        log_message("DirtTownTobii 2.0.0 starting. Automatic UDP and FreeTrack tracking input.");
+        log_message("DirtTownTobii 2.0.1 starting. Automatic UDP and FreeTrack tracking input.");
         log_game_build();
         auto runtime = std::make_unique<Runtime>();
         bool defaults_updated = false;

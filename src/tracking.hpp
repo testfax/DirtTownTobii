@@ -55,6 +55,9 @@ struct TrackingOutput {
     bool enabled = true;
     std::uint64_t accepted_packets = 0;
     std::uint64_t rejected_packets = 0;
+    // One pulse for a new neutral reference. Continuous drift correction
+    // must never hold the game camera at center against mouse input.
+    bool reset_view = false;
 };
 
 // Pure time-driven processing: caller supplies monotonic seconds.

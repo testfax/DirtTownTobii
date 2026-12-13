@@ -20,6 +20,8 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
 // Disable the hook. The DLL and provider context must stay loaded until game exit.
 void shutdown_camera_hook();
 bool camera_hook_ready();
+bool cab_center_ready();
+void request_cab_center();
 const UiAddresses& native_ui_addresses();
 std::uint64_t camera_frames_applied();
 std::uint64_t camera_roll_projections_applied();

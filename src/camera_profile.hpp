@@ -27,7 +27,7 @@ struct CameraAddresses {
     uint32_t projection = 0, vertex_uniforms = 0, fragment_uniforms = 0;
     uint32_t name_draw = 0, name_return = 0, camera_offset = 0, tick_offset = 0;
     UiAddresses ui{};
-    std::string camera_error, roll_error, name_error, ui_error;
+    std::string camera_error, roll_error, name_error, ui_error, center_error;
 };
 
 // Accept a raw PE file for offline tests or the Windows loader's mapped image.

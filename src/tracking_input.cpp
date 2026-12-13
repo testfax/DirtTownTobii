@@ -19,11 +19,12 @@ void TrackingSourceSelector::reset() noexcept {
     filter_.reset();
     selected_ = TrackingSource::None;
     consumed_sequence_ = accepted_ = rejected_ = 0;
-    live_ = manual_recenter_pending_ = false;
+    live_ = manual_recenter_pending_ = view_reset_pending_ = false;
 }
 
 void TrackingSourceSelector::recenter() noexcept {
     manual_recenter_pending_ = true;
+    view_reset_pending_ = true;
     filter_.recenter();
 }
 
@@ -75,6 +76,11 @@ TrackingOutput TrackingSourceSelector::tick(double now_seconds, double dt_second
     if (manual_recenter_pending_) filter_.recenter();
     auto output = filter_.step(now_seconds, dt_seconds);
     live_ = output.receiving;
+    // Manual resets also work during an input gap. The pose can wait for
+    // fresh data, but the camera must reset only once for that request.
+    output.reset_view = view_reset_pending_ ||
+        (switched && live_ && output.enabled && !manual_recenter_pending_);
+    view_reset_pending_ = false;
     if (live_) manual_recenter_pending_ = false;
     output.accepted_packets = accepted_;
     output.rejected_packets = rejected_;

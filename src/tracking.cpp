@@ -216,6 +216,7 @@ TrackingOutput PoseFilter::step(double now_seconds, double dt_seconds) noexcept 
     const double dt = bounded(dt_seconds, 0.0, 1.0, 0.0);
     const double age = now_seconds - last_received_seconds_;
     const bool live = have_sample_ && std::isfinite(age) && age >= 0 && age <= settings_.timeout_seconds;
+    if (!live && recenter_pending_ && !preserve_offset_on_center_) filtered_ = {};
     if (live && (!have_center_ || recenter_pending_)) {
         center_ = latest_;
         if (!preserve_offset_on_center_) filtered_ = {};

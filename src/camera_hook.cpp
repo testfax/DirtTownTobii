@@ -9,6 +9,7 @@
 #include "camera_math.hpp"
 #include "roll_math.hpp"
 #include "camera_profile.hpp"
+#include "cab_center.hpp"
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -37,6 +38,8 @@ CameraProvider pose_provider = nullptr;
 void* provider_context = nullptr;
 CameraLogger logger = nullptr;
 std::atomic<bool> ready{false};
+std::atomic<bool> center_enabled{false};
+CabCenter cab_center;
 using NameDraw = void (*)(void*, void*, const void*);
 using Occupied = void* (*)(void*);
 using Blocked = unsigned char (*)(void*);
@@ -181,6 +184,28 @@ bool cab(void* world) {
         read_world(world,addresses.player_mode_offset,player) && player==2 &&
         read_world(world,addresses.seat_offset,seat) && seat>=0 && seat<4096 &&
         occupied(world) && !blocked(world);
+}
+
+// The loader calls this on the game thread immediately before Dirt Town
+// computes its view. Never retain the controller or write from render/UI code.
+void before_camera(uintptr_t controller) noexcept {
+    if (!ready.load(std::memory_order_acquire) || !cab_center.requested() ||
+        controller<=addresses.camera_mode_offset || controller%alignof(uint32_t)) return;
+    auto* world=reinterpret_cast<void*>(controller-addresses.camera_mode_offset);
+    if (!cab(world)) return;
+    MEMORY_BASIC_INFORMATION region{};
+    auto* state=reinterpret_cast<unsigned char*>(controller);
+    if (!VirtualQuery(state,&region,sizeof(region)) || region.State!=MEM_COMMIT ||
+        region.Protect!=PAGE_READWRITE || region.RegionSize<CabCenter::size ||
+        controller-reinterpret_cast<uintptr_t>(region.BaseAddress)>region.RegionSize-CabCenter::size)
+        return;
+    if (cab_center.apply({state,CabCenter::size})) {
+        static bool reported=false;
+        if (!reported) {
+            reported=true;
+            log("Restored the vehicle's default forward cab view.");
+        }
+    }
 }
 
 struct DrawScope {
@@ -364,6 +389,15 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
             log("Multiplayer nameplate camera sync enabled.");
         } catch (const std::exception& e) { log(std::string("Nameplate sync unavailable: ")+e.what()); }
         if (!chain) enable(0);
+        if (!addresses.center_error.empty()) {
+            log("Forward cab reset unavailable: " + addresses.center_error);
+        } else if (loader && loader->Subscribe &&
+                   loader->Subscribe("DirtTownTobii",ML_CAMERA,reinterpret_cast<void*>(&before_camera))) {
+            center_enabled.store(true,std::memory_order_release);
+            log("Forward cab reset ready. Using Mod Loader's camera event.");
+        } else {
+            log("Forward cab reset unavailable. Check the camera event in mod.toml and update Mod Loader.");
+        }
         ready.store(true, std::memory_order_release);
         char details[384];
         std::snprintf(details, sizeof(details), "Startup scan passed. Renderer=0x%X, gameplay returns=0x%X/0x%X, mode/player/seat=0x%X/0x%X/0x%X, camera/tick=0x%X/0x%X",
@@ -386,6 +420,8 @@ void shutdown_camera_hook() {
     // This DLL and its callback context remain resident until normal game exit.
 }
 bool camera_hook_ready() { return ready.load(std::memory_order_acquire); }
+bool cab_center_ready() { return camera_hook_ready() && center_enabled.load(std::memory_order_acquire); }
+void request_cab_center() { if (cab_center_ready()) cab_center.request(); }
 const UiAddresses& native_ui_addresses() { return addresses.ui; }
 std::uint64_t camera_frames_applied() { return applied_frames.load(std::memory_order_relaxed); }
 std::uint64_t camera_roll_projections_applied() { return roll_projections.load(std::memory_order_relaxed); }

@@ -37,6 +37,7 @@ private:
     std::uint64_t accepted_ = 0, rejected_ = 0;
     bool live_ = false;
     bool manual_recenter_pending_ = false;
+    bool view_reset_pending_ = false;
     bool fresh(const Sample& sample, double now_seconds) const noexcept;
 };
 
