@@ -62,6 +62,7 @@ constexpr Expected dec13{
 };
 constexpr uintptr_t base=0x7ff600000000ull;
 void check(const CameraAddresses& a, const Expected& e, U32 shift=0, U32 fields=0) {
+    assert(a.camera_error.empty());
     assert(a.renderer==e.world+shift && a.projection==e.projection+shift);
     assert(a.vertex_uniforms==e.vert+shift && a.fragment_uniforms==e.frag+shift);
     assert(a.occupied==e.occupied+shift && a.blocked==e.blocked+shift);
@@ -74,14 +75,63 @@ void check(const CameraAddresses& a, const Expected& e, U32 shift=0, U32 fields=
     assert(a.ui_error.empty() && a.name_error.empty() && a.roll_error.empty());
 }
 void rejected(std::string_view data,uintptr_t address=base) {
-    try { resolve_camera_addresses(data,address); }
-    catch (const std::runtime_error&) { return; }
-    throw std::runtime_error("Invalid core targets accepted");
+    if (!address) {
+        try { resolve_camera_addresses(data,address); }
+        catch (const std::runtime_error&) { return; }
+        throw std::runtime_error("Invalid PE accepted");
+    }
+    auto a=resolve_camera_addresses(data,address,true);
+    assert(!a.renderer && !a.name_draw && !a.projection && !a.camera_error.empty());
+    assert(a.ui.general_call && a.ui_error.empty());
+}
+
+void shared_render_tests(std::string& m,const Expected& e) {
+    const U32 sites[]{e.call1,e.call2};
+    const U32 original[]{get(m,e.call1+1),get(m,e.call2+1)};
+    // DirtTown8Player 1.1.1 redirects 0x8E7870 on 27345207. Model loader
+    // stubs both above and below the image, and both possible shared sites.
+    for (unsigned shared : {1u,0u}) {
+        const U32 stub=shared ? U32(m.size()+0x10000) : U32(-0x10000);
+        set(m,sites[shared]+1,stub-sites[shared]-5);
+        auto strict=resolve_camera_addresses(m,base);
+        assert(!strict.renderer && !strict.camera_error.empty() && strict.ui.general_call==e.header_call);
+        auto a=resolve_camera_addresses(m,base,true);
+        check(a,e);
+        assert(a.redirected_call==int(shared));
+        int callbacks[2]{}, previous[2]{};
+        // The loader compares the requested target to its own record.
+        // If it rejects the shared call no other site should be touched.
+        for (unsigned allowed : {0u,1u,2u}) {
+            RenderChain chain;
+            unsigned count=0;
+            auto hook=[&](const char*,U32 site,U32 target,void* fn,void** next) {
+                unsigned i=shared ^ count++;
+                assert(i<2 && site==sites[i] && target==e.world && fn==&callbacks[i]);
+                if (count>allowed) return 0;
+                *next=&previous[i];
+                return 1;
+            };
+            bool ok=chain.attach(a,hook,{callbacks,callbacks+1});
+            assert(ok==(allowed==2) && count==std::min(allowed+1,2u));
+            assert(chain.next[shared]==(allowed ? &previous[shared] : nullptr));
+            assert(chain.next[1-shared]==(ok ? &previous[1-shared] : nullptr));
+        }
+        // Reject two external targets and any conflicting in-image call.
+        unsigned other=1-shared;
+        set(m,sites[other]+1,stub-sites[other]-5);
+        rejected(m);
+        set(m,sites[other]+1,original[other]);
+        set(m,sites[shared]+1,e.draw-sites[shared]-5);
+        rejected(m);
+        set(m,sites[shared]+1,original[shared]);
+    }
+    std::cout<<"PASS "<<e.build<<" shared render calls, loader refusal, Settings without camera\n";
 }
 void exercise(const std::string& file,const Expected& e) {
     check(resolve_camera_addresses(file,0),e);
     std::string m=mapped(file);
     check(resolve_camera_addresses(m,base),e);
+    shared_render_tests(m,e);
     for (auto addr : {e.world,e.world+0xdc,e.world+0x79e,e.call1,e.call2+1,e.mode_read,e.mode_check,e.occupied+10,
                       e.blocked+34,e.occupied+45,e.blocked+52}) {
         m[addr]^=1;
@@ -147,7 +197,7 @@ int main(int argc,char** argv) {
             auto a=resolve_camera_addresses(file,0);
             std::cout<<"Scan result, renderer "<<std::hex<<a.renderer<<", roll "<<a.projection
                      <<", plates "<<a.name_draw<<", Settings "<<a.ui.general_call<<"\n"
-                     <<a.roll_error<<" "<<a.name_error<<" "<<a.ui_error<<"\n";
+                     <<a.camera_error<<" "<<a.roll_error<<" "<<a.name_error<<" "<<a.ui_error<<"\n";
         }
     }
 }
