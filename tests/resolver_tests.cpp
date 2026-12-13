@@ -45,6 +45,7 @@ struct Expected {
     const char* build;
     U32 world,call1,call2,projection,vert,frag,occupied,blocked,mode,player,seat;
     U32 draw,name_call,camera,tick,header_call,mode_read,mode_check,camera_load;
+    U32 look_key,select_mode,reset,controller,update;
     std::array<U32,size_t(Ui::Count)> ui;
 };
 
@@ -52,17 +53,20 @@ constexpr Expected dec10{
     "27290801",0xbe7b20,0x9156e2,0x87fa10,0xdfd50,0x1361ee0,0x1361fa0,
     0xc7e810,0xc51e00,0x356e0,0x15b60,0x15b5c,
     0x12055d0,0x8a9166,0x35ba0,0x173a4,0x12638cf,0x8a081d,0x8a0880,0x89a6ab,
+    0x8a045d,0x8aa49f,0x8ab4ad,0x89bc25,0x8a2628,
     {0x128D730,0x175A600,0x1751620,0x1755090,0x17550D0,0x177C050,0x1788970,0x178BB90,0x1788E00,0x128B780,0x128C640,0x1289BC0,0x12680B0,0x128E190,0x1267E10,0x1267F00,0x1755290,0x17552F0,0x175A6D0,0x175A6F0,0x175B230,0x17EA9D0,0x17B4720,0x178dbf0,0x1268340}
 };
 constexpr Expected dec13{
     "27345207",0xc5b460,0x980162,0x8e7870,0xe6150,0x13d6ea0,0x13d6f60,
     0xce6220,0xcb9fa0,0x34a00,0x154f0,0x154ec,
     0x12742b0,0x918b6d,0x34ec0,0x16d44,0x12d917f,0x90fc3c,0x90fc9f,0x9098bb,
+    0x90f87d,0x919de2,0x91b324,0x90aeb6,0x911bf8,
     {0x1302BF0,0x17CF5C0,0x17C65E0,0x17CA050,0x17CA090,0x17F1010,0x17FD930,0x1800B50,0x17FDDC0,0x1300C40,0x1301B00,0x12FEDE0,0x12DD8B0,0x1303650,0x12DD610,0x12DD700,0x17CA250,0x17CA2B0,0x17CF690,0x17CF6B0,0x17D01F0,0x185F990,0x18296E0,0x1802bb0,0x12ddb40}
 };
 constexpr uintptr_t base=0x7ff600000000ull;
 void check(const CameraAddresses& a, const Expected& e, U32 shift=0, U32 fields=0) {
     assert(a.camera_error.empty());
+    assert(a.center_error.empty());
     assert(a.renderer==e.world+shift && a.projection==e.projection+shift);
     assert(a.vertex_uniforms==e.vert+shift && a.fragment_uniforms==e.frag+shift);
     assert(a.occupied==e.occupied+shift && a.blocked==e.blocked+shift);
@@ -131,7 +135,17 @@ void exercise(const std::string& file,const Expected& e) {
     check(resolve_camera_addresses(file,0),e);
     std::string m=mapped(file);
     check(resolve_camera_addresses(m,base),e);
+    // The loader routes the camera event before any other plugin runs.
+    set(m,e.update+1,U32(m.size()+0x20000)-e.update-5);
     shared_render_tests(m,e);
+    for (auto addr : {e.look_key+1,e.look_key+17,e.look_key+72,e.select_mode+4,
+                      e.select_mode+13,e.reset+4,e.reset+8,e.reset+16,e.reset+25,
+                      e.reset+34,e.reset+43,e.controller+4,e.update-42}) {
+        m[addr]^=1;
+        auto a=resolve_camera_addresses(m,base,true);
+        assert(!a.center_error.empty() && a.renderer==e.world && a.ui.general_call && a.name_draw && a.projection);
+        m[addr]^=1;
+    }
     for (auto addr : {e.world,e.world+0xdc,e.world+0x79e,e.call1,e.call2+1,e.mode_read,e.mode_check,e.occupied+10,
                       e.blocked+34,e.occupied+45,e.blocked+52}) {
         m[addr]^=1;
@@ -170,6 +184,8 @@ void exercise(const std::string& file,const Expected& e) {
     const U32 shift=0x3000, change=0x180;
     m=mapped(file,shift);
     for (auto at : {e.mode_read,e.mode_check,e.occupied+10,e.occupied+34,e.blocked+9,e.blocked+34,
+                    e.look_key+72,e.look_key+82,e.look_key+90,e.look_key+99,e.look_key+108,
+                    e.select_mode+4,e.reset+4,e.reset+16,e.reset+25,e.reset+34,e.controller+4,
                     e.call1-18,e.call2-22,e.camera_load-8,e.camera_load,e.camera_load+26,e.camera_load+61,
                     e.name_call-65,e.name_call-30}) {
         set(m,shift+at,get(m,shift+at)+change);
@@ -197,7 +213,7 @@ int main(int argc,char** argv) {
             auto a=resolve_camera_addresses(file,0);
             std::cout<<"Scan result, renderer "<<std::hex<<a.renderer<<", roll "<<a.projection
                      <<", plates "<<a.name_draw<<", Settings "<<a.ui.general_call<<"\n"
-                     <<a.camera_error<<" "<<a.roll_error<<" "<<a.name_error<<" "<<a.ui_error<<"\n";
+                     <<a.camera_error<<" "<<a.roll_error<<" "<<a.name_error<<" "<<a.ui_error<<" "<<a.center_error<<"\n";
         }
     }
 }
