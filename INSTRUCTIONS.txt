@@ -1,30 +1,18 @@
-DIRT TOWN TOBII 1.2.2
-Windows x64 | Dirt Town 0.2.0 | Steam 27345207 | 3c3449b46d64
+DIRT TOWN TOBII 2.0.0
+Windows x64
 
-Install or update
+1. Close Dirt Town and back up your current Tobii folder outside mods.
+2. Install a Dirt Town Mod Loader release that recognizes your game build.
+3. Extract DirtTownTobii.zip into the game's mods folder. Replace BOTH
+   mods\DirtTownTobii\DirtTownTobii.dll and mods\DirtTownTobii\mod.toml.
+   Keep your existing DirtTownTobii.ini and remove duplicate plugin copies.
+4. Start your tracking software and launch the game through Steam.
+5. Open Settings > Tobii Eye Tracker 5 and 6 > Edit. Enter a vehicle cab.
+   Default bindings are F6 to recenter and Shift+F6 to toggle tracking.
 
-1. Close Dirt Town. Back up your existing DirtTownTobii folder outside mods.
-2. Install a compatible Dirt Town Mod Loader. Version 4.0.0 supports this build.
-3. Download DirtTownTobii.zip from the v1.2.2 release. Extract it into the
-   game's mods folder. Replace both DirtTownTobii.dll and mod.toml in
-   mods\DirtTownTobii. The old manifest targets the December 10 build.
-4. Keep your existing DirtTownTobii.ini. The update leaves it untouched.
-5. Start Dirt Town through Steam and open Settings > Tobii Eye Tracker 5 and 6
-   > Edit. Enter a vehicle cab to test tracking.
+The plugin checks compatibility once at startup. Mod Loader 4.0.0 skips native
+plugins on builds it does not recognize. If tracking stops after a game update,
+check mods\modloader.log and save mods\DirtTownTobii\DirtTownTobii.log before
+restarting. Include the Steam build number when reporting a problem.
 
-Default controls
-
-F6 recenters the view. Shift+F6 toggles tracking.
-
-Troubleshooting
-
-Check mods\modloader.log for the game build ID and the loaded plugin.
-Save mods\DirtTownTobii\DirtTownTobii.log before restarting the game.
-The first startup line should identify v1.2.2. The game rewrites the log on launch.
-
-Source and releases
-
-https://github.com/testfax/DirtTownTobii
-https://github.com/testfax/DirtTownTobii/releases/tag/v1.2.2
-
-DirtTownTobii.previous.dll is a build input. Keep it outside the mods folder.
+https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.0

@@ -1,0 +1,153 @@
+#include "camera_profile.hpp"
+#include <cassert>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <stdexcept>
+#include <vector>
+using namespace dirt_town_tobii;
+
+namespace {
+using U32=uint32_t;
+template<class T=U32> T get(const std::string& b, size_t pos) {
+    T v;
+    assert(pos<=b.size() && sizeof(v)<=b.size()-pos);
+    std::memcpy(&v,b.data()+pos,sizeof(v));
+    return v;
+}
+void set(std::string& b, size_t pos, U32 v) {
+    assert(pos<=b.size() && sizeof(v)<=b.size()-pos);
+    std::memcpy(b.data()+pos,&v,sizeof(v));
+}
+
+// Relocate every section and the unwind table together. The image exists
+// only as a data fixture and is never executed or written back to the game.
+std::string mapped(const std::string& b, U32 delta=0) {
+    U32 pe=get(b,0x3c),opt=pe+24, size=get(b,opt+56), headers=get(b,opt+60);
+    assert(size<=128*1024*1024 && headers<=size);
+    std::string result(size+delta,0);
+    result.replace(0,headers,b,0,headers);
+    set(result,opt+56,size+delta);
+    for (U32 i=0; i<get<uint16_t>(b,pe+6); ++i) {
+        U32 row=opt+get<uint16_t>(b,pe+20)+40*i;
+        U32 where=get(b,row+12)+delta, n=std::min(get(b,row+8),get(b,row+16));
+        set(result,row+12,where);
+        if (n) result.replace(where,n,b,get(b,row+20),n);
+    }
+    U32 table=get(b,opt+136)+delta;
+    set(result,opt+136,table);
+    for (U32 i=table; i<table+get(b,opt+140); i+=4) set(result,i,get(result,i)+delta);
+    return result;
+}
+
+struct Expected {
+    const char* build;
+    U32 world,call1,call2,projection,vert,frag,occupied,blocked,mode,player,seat;
+    U32 draw,name_call,camera,tick,header_call,mode_read,mode_check,camera_load;
+    std::array<U32,size_t(Ui::Count)> ui;
+};
+
+constexpr Expected dec10{
+    "27290801",0xbe7b20,0x9156e2,0x87fa10,0xdfd50,0x1361ee0,0x1361fa0,
+    0xc7e810,0xc51e00,0x356e0,0x15b60,0x15b5c,
+    0x12055d0,0x8a9166,0x35ba0,0x173a4,0x12638cf,0x8a081d,0x8a0880,0x89a6ab,
+    {0x128D730,0x175A600,0x1751620,0x1755090,0x17550D0,0x177C050,0x1788970,0x178BB90,0x1788E00,0x128B780,0x128C640,0x1289BC0,0x12680B0,0x128E190,0x1267E10,0x1267F00,0x1755290,0x17552F0,0x175A6D0,0x175A6F0,0x175B230,0x17EA9D0,0x17B4720,0x178dbf0,0x1268340}
+};
+constexpr Expected dec13{
+    "27345207",0xc5b460,0x980162,0x8e7870,0xe6150,0x13d6ea0,0x13d6f60,
+    0xce6220,0xcb9fa0,0x34a00,0x154f0,0x154ec,
+    0x12742b0,0x918b6d,0x34ec0,0x16d44,0x12d917f,0x90fc3c,0x90fc9f,0x9098bb,
+    {0x1302BF0,0x17CF5C0,0x17C65E0,0x17CA050,0x17CA090,0x17F1010,0x17FD930,0x1800B50,0x17FDDC0,0x1300C40,0x1301B00,0x12FEDE0,0x12DD8B0,0x1303650,0x12DD610,0x12DD700,0x17CA250,0x17CA2B0,0x17CF690,0x17CF6B0,0x17D01F0,0x185F990,0x18296E0,0x1802bb0,0x12ddb40}
+};
+constexpr uintptr_t base=0x7ff600000000ull;
+void check(const CameraAddresses& a, const Expected& e, U32 shift=0, U32 fields=0) {
+    assert(a.renderer==e.world+shift && a.projection==e.projection+shift);
+    assert(a.vertex_uniforms==e.vert+shift && a.fragment_uniforms==e.frag+shift);
+    assert(a.occupied==e.occupied+shift && a.blocked==e.blocked+shift);
+    assert(a.gameplay_callers[0]==e.call1+5+shift && a.gameplay_callers[1]==e.call2+5+shift);
+    assert(a.camera_mode_offset==e.mode+fields && a.player_mode_offset==e.player+fields);
+    assert(a.seat_offset==e.seat+fields && a.camera_offset==e.camera+fields && a.tick_offset==e.tick+fields);
+    assert(a.name_draw==e.draw+shift && a.name_return==e.name_call+5+shift);
+    assert(a.ui.general_call==e.header_call+shift);
+    for (size_t i=0;i<e.ui.size();++i) assert(a.ui.functions[i]==e.ui[i]+shift);
+    assert(a.ui_error.empty() && a.name_error.empty() && a.roll_error.empty());
+}
+void rejected(std::string_view data,uintptr_t address=base) {
+    try { resolve_camera_addresses(data,address); }
+    catch (const std::runtime_error&) { return; }
+    throw std::runtime_error("Invalid core targets accepted");
+}
+void exercise(const std::string& file,const Expected& e) {
+    check(resolve_camera_addresses(file,0),e);
+    std::string m=mapped(file);
+    check(resolve_camera_addresses(m,base),e);
+    for (auto addr : {e.world,e.world+0xdc,e.world+0x79e,e.call1,e.call2+1,e.mode_read,e.mode_check,e.occupied+10,
+                      e.blocked+34,e.occupied+45,e.blocked+52}) {
+        m[addr]^=1;
+        rejected(m);
+        m[addr]^=1;
+    }
+    // Redirect the exclusion check to a near-twin which returns the opposite boolean.
+    U32 edge=e.mode_check-4+55+1;
+    set(m,edge,get(m,edge)+0x110);
+    rejected(m);
+    set(m,edge,get(m,edge)-0x110);
+    // A second identical match must not be picked by position or scan order.
+    auto duplicate=m.substr(e.call1-41,55);
+    auto backup=m.substr(e.world+600,55);
+    m.replace(e.world+600,55,duplicate);
+    rejected(m);
+    m.replace(e.world+600,55,backup);
+    for (auto addr : {e.draw,e.name_call+1,e.camera_load,e.call2-22}) {
+        m[addr]^=1;
+        auto a=resolve_camera_addresses(m,base);
+        assert(!a.name_draw && !a.name_error.empty() && a.projection && a.ui.general_call && a.renderer==e.world);
+        m[addr]^=1;
+    }
+    for (auto addr : {e.projection,e.vert,e.frag}) {
+        m[addr]^=1;
+        auto a=resolve_camera_addresses(m,base);
+        assert(!a.projection && !a.roll_error.empty() && a.name_draw && a.ui.general_call && a.renderer==e.world);
+        m[addr]^=1;
+    }
+    for (auto addr : {e.ui[0],e.ui[2]+3,e.header_call+1,e.ui[size_t(Ui::Render)]}) {
+        m[addr]^=1;
+        auto a=resolve_camera_addresses(m,base);
+        assert(!a.ui.general_call && !a.ui_error.empty() && a.name_draw && a.projection && a.renderer==e.world);
+        m[addr]^=1;
+    }
+    const U32 shift=0x3000, change=0x180;
+    m=mapped(file,shift);
+    for (auto at : {e.mode_read,e.mode_check,e.occupied+10,e.occupied+34,e.blocked+9,e.blocked+34,
+                    e.call1-18,e.call2-22,e.camera_load-8,e.camera_load,e.camera_load+26,e.camera_load+61,
+                    e.name_call-65,e.name_call-30}) {
+        set(m,shift+at,get(m,shift+at)+change);
+    }
+    auto id=m.find(e.world==dec13.world ? "3c3449b46d64" : "5c25db8fe242");
+    assert(id!=m.npos);
+    m.replace(id,12,"0000abcd1234");
+    check(resolve_camera_addresses(m,base),e,shift,change);
+    std::cout<<"PASS "<<e.build<<" raw and mapped image, relocated code, new build ID and fields, "
+                "ambiguous and corrupt targets, feature isolation\n";
+}
+} // namespace
+
+int main(int argc,char** argv) {
+    rejected("",0);
+    rejected(std::string(512,0),0);
+    if (argc==1) std::cout<<"No EXEs supplied. Only malformed image guards tested.\n";
+    for (int i=1;i<argc;++i) {
+        std::ifstream input(argv[i], std::ios::binary);
+        if (!input) return 1;
+        std::string file{std::istreambuf_iterator<char>(input),{}};
+        if (file.find("3c3449b46d64")!=file.npos) exercise(file,dec13);
+        else if (file.find("5c25db8fe242")!=file.npos) exercise(file,dec10);
+        else {
+            auto a=resolve_camera_addresses(file,0);
+            std::cout<<"Scan result, renderer "<<std::hex<<a.renderer<<", roll "<<a.projection
+                     <<", plates "<<a.name_draw<<", Settings "<<a.ui.general_call<<"\n"
+                     <<a.roll_error<<" "<<a.name_error<<" "<<a.ui_error<<"\n";
+        }
+    }
+}
