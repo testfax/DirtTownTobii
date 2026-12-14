@@ -39,10 +39,10 @@ def main():
     if not imports or any(n.lower().startswith(('libgcc','libc++','libstdc++','libwinpthread')) for n in imports):
         raise RuntimeError(f'Check compiler dependencies: {imports}')
     print('Imports:', ', '.join(imports))
-    package = out/'DirtTownTobii-2.0.1.zip'
+    package = out/'DirtTownTobii-2.0.2.zip'
     with zipfile.ZipFile(package,'w') as archive:
         for f in (dll,Path('mod.toml')):
-            info=zipfile.ZipInfo('DirtTownTobii/'+f.name,(2026,12,13,0,0,0))
+            info=zipfile.ZipInfo('DirtTownTobii/'+f.name,(2026,12,14,0,0,0))
             info.create_system=3
             info.external_attr=0o100644<<16
             archive.writestr(info,f.read_bytes(),compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)

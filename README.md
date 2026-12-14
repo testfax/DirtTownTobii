@@ -1,16 +1,16 @@
-# Dirt Town Tobii 2.0.1
+# Dirt Town Tobii 2.0.2
 
 Windows x64 head tracking for Dirt Town vehicle cabs. The plugin accepts OpenTrack UDP on 127.0.0.1 port 4243 and FreeTrack shared memory. It selects the first live input. Existing bindings and the INI format are supported.
 
-[Download DirtTownTobii-2.0.1.zip](https://github.com/testfax/DirtTownTobii/releases/download/v2.0.1/DirtTownTobii-2.0.1.zip) · [Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.1) · [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader/releases)
+[Download DirtTownTobii-2.0.2.zip](https://github.com/testfax/DirtTownTobii/releases/download/v2.0.2/DirtTownTobii-2.0.2.zip) · [Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.2) · [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader/releases)
 
 ## Install or upgrade
 
 1. Close Dirt Town. Back up your existing Tobii folder outside the game's mods folder.
-2. Use a Mod Loader release that recognizes your game build. Loader 4.0.0 recognizes Steam builds 27290801 and 27345207.
+2. Use a Mod Loader release that recognizes your game build. For game ID `25c710534b58`, use Mod Loader 4.0.1 or a newer release that supports it.
 3. Extract the player ZIP into the game's mods folder. Replace **both** files in `mods/DirtTownTobii/`. The updated `mod.toml` requests the camera event used for cab resets. Keep only one copy of the mod.
 4. Keep your `DirtTownTobii.ini`. The ZIP contains only the DLL and manifest. Fresh installs can use the built-in defaults.
-5. Start tracking and launch the game through Steam. Open **Settings → Tobii Eye Tracker 5 and 6 → Edit** to adjust controls. Enter an occupied vehicle cab and center your head.
+5. Start tracking in OpenTrack and launch the game through Steam. Open **Settings → Tobii Eye Tracker 5 and 6 → Edit** to adjust controls. Face the monitor when you enter first person.
 
 | Default shortcut | Action |
 | --- | --- |
@@ -19,9 +19,11 @@ Windows x64 head tracking for Dirt Town vehicle cabs. The plugin accepts OpenTra
 
 ## Forward cab reset
 
-Face the monitor and press your recenter binding or click **Re-center now**. Dirt Town restores the current vehicle's default cab direction, even if you previously looked sideways or up with the mouse. A reset waits for an occupied cab with the game in focus, the Tobii panel closed and Look Behind released. You can move the mouse again immediately afterward.
+With tracking enabled, entering first person resets your view once. This includes switching back from third person and moving into another vehicle's cab. Your current head position becomes neutral. The game restores the vehicle's default forward view, even if you previously looked sideways or up with the mouse. You can look around again immediately.
 
-The same reset runs on initial live tracking, a change of tracking source while enabled, and any action that recalibrates the tracker, including the optional recenter on focus. Gradual posture correction leaves the mouse free. When tracking data is stale, a manual reset clears the camera offset while the tracker waits for a fresh pose.
+Press **F6** (or your saved recenter binding) or click **Re-center now** to repeat the reset. It waits for an occupied cab with the game in focus, the Tobii panel closed and Look Behind released. If the tracking feed drops out, the camera can still reset while the tracker waits for a fresh pose.
+
+The **Auto Center** setting controls gradual posture correction. Turning it off leaves cab entry and manual resets active. Initial live tracking, switching input sources while enabled and optional recenter on focus can also reset the view.
 
 Look for `Forward cab reset ready` in the log. The first successful reset logs `Restored the vehicle's default forward cab view.` If the camera event is unavailable or the game's reset logic fails verification, the mod reports it in Settings and keeps tracker-only recentering.
 
@@ -36,7 +38,7 @@ The plugin checks the loaded game's code once at startup. It finds the renderer 
 
 ## Troubleshooting
 
-Check `mods/modloader.log` to see if the loader started the plugin. Copy `mods/DirtTownTobii/DirtTownTobii.log` before restarting. Look for `DirtTownTobii 2.0.1`, `Startup scan passed` and `Camera hook ready`. If a feature is unavailable, the log identifies its failed check. Include the Steam build number and relevant log lines in [a bug report](https://github.com/testfax/DirtTownTobii/issues).
+Check `mods/modloader.log` to see if the loader started the plugin. Copy `mods/DirtTownTobii/DirtTownTobii.log` before restarting. Look for `DirtTownTobii 2.0.2`, `Startup scan passed` and `Camera hook ready`. If a feature is unavailable, the log identifies its failed check. Include the Steam build number and relevant log lines in [a bug report](https://github.com/testfax/DirtTownTobii/issues).
 
 ## Build and test
 
@@ -47,20 +49,21 @@ python3 build.py --toolchain /path/to/llvm-mingw/bin
 python3 test.py --package
 ```
 
-The build produces `build/DirtTownTobii.dll`, `build/DirtTownTobii-2.0.1.zip` and its SHA-256 checksum. The test runner also accepts local game executables as read-only data.
+The build produces `build/DirtTownTobii.dll`, `build/DirtTownTobii-2.0.2.zip` and its SHA-256 checksum. The test runner also accepts local game executables as read-only data.
 
 ```sh
-python3 test.py --package /path/to/Dec10/dirttown.exe /path/to/Dec13/dirttown.exe
+python3 test.py --package /path/to/Dec10/dirttown.exe /path/to/Dec13/dirttown.exe /path/to/25c710534b58/dirttown.exe
 ```
 
-The resolver tests compare actual addresses on both builds, then move all mapped sections, change build IDs and field offsets, and introduce conflicting or damaged targets in memory. A different executable can be supplied for a diagnostic scan. It has no expected-address fixture. The tests never run or distribute the game.
+The resolver tests compare actual addresses on the three builds below, then move all mapped sections, change build IDs and field offsets, and introduce conflicting or damaged targets in memory. A different executable can be supplied for a diagnostic scan. It has no expected-address fixture. The tests never run or distribute the game.
 
 | Steam build | Game ID | Offline check |
 | --- | --- | --- |
-| 27290801 | `5c25db8fe242` | Camera, roll, Settings and nameplate targets verified |
-| 27345207 | `3c3449b46d64` | Camera, roll, Settings and nameplate targets verified |
+| 27290801 | `5c25db8fe242` | Camera, forward reset, roll, Settings and nameplate targets verified |
+| 27345207 | `3c3449b46d64` | Camera, forward reset, roll, Settings and nameplate targets verified |
+| Unknown | `25c710534b58` | Camera, forward reset, roll, Settings and nameplate targets verified |
 
-These are offline results. Live Windows gameplay, Tobii hardware, Settings interaction and multiplayer visuals still need in-game verification.
+These checks run offline. They cannot verify live Windows gameplay, Tobii hardware, Settings interaction or multiplayer visuals.
 
 ## Source
 

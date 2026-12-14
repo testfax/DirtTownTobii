@@ -1,4 +1,4 @@
 name = "Dirt Town Tobii"
-version = "2.0.1"
+version = "2.0.2"
 loader = "2.0.4"
 events = ["camera"]

@@ -1,15 +1,16 @@
-DIRT TOWN TOBII 2.0.1
+DIRT TOWN TOBII 2.0.2
 Windows x64
 
 1. Close Dirt Town and back up your current Tobii folder outside mods.
 2. Install a Dirt Town Mod Loader release that recognizes your game build.
-3. Extract DirtTownTobii-2.0.1.zip into the game's mods folder. Replace BOTH
+3. Extract DirtTownTobii-2.0.2.zip into the game's mods folder. Replace BOTH
    mods\DirtTownTobii\DirtTownTobii.dll and mods\DirtTownTobii\mod.toml.
    Keep your existing DirtTownTobii.ini and remove duplicate plugin copies.
 4. Start your tracking software and launch the game through Steam.
 5. Open Settings > Tobii Eye Tracker 5 and 6 > Edit. Enter a vehicle cab.
-   Face the monitor and press F6 to reset the tracker and restore the
-   vehicle's default forward view. Shift+F6 toggles tracking.
+   Face the monitor when switching to first person. With tracking enabled,
+   the view centers automatically on entry. F6 repeats the reset manually.
+   Shift+F6 toggles tracking.
    This build needs the included mod.toml for the camera event. Look for
    "Forward cab reset ready" in DirtTownTobii.log after starting the game.
 
@@ -18,4 +19,4 @@ plugins on builds it does not recognize. If tracking stops after a game update,
 check mods\modloader.log and save mods\DirtTownTobii\DirtTownTobii.log before
 restarting. Include the Steam build number when reporting a problem.
 
-https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.1
+https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.2
