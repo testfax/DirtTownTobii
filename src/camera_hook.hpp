@@ -3,6 +3,7 @@
 #include "camera_profile.hpp"
 
 namespace dirt_town_tobii {
+struct CabCenter;
 // Local native camera coordinates: +X right, +Y up, +Z backward; angles degrees.
 struct CameraOffset {
     double x_cm = 0, y_cm = 0, z_cm = 0;
@@ -16,12 +17,11 @@ using CameraLogger = void (*)(const char* message);
 // function fingerprints and their call graph have been verified.
 // The provider is invoked on the rendering thread once per gameplay render.
 // It must be fast and must not throw. Original game rendering always runs once.
-bool install_camera_hook(CameraProvider provider, void* context, CameraLogger logger);
+bool install_camera_hook(CameraProvider provider, void* context, CameraLogger logger, CabCenter& center);
 // Disable the hook. The DLL and provider context must stay loaded until game exit.
 void shutdown_camera_hook();
 bool camera_hook_ready();
 bool cab_center_ready();
-void request_cab_center();
 const UiAddresses& native_ui_addresses();
 std::uint64_t camera_frames_applied();
 std::uint64_t camera_roll_projections_applied();

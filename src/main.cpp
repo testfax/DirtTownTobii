@@ -109,6 +109,7 @@ bool save_settings(const AppSettings& settings, DWORD& error, bool backup_defaul
 struct Runtime {
     AppSettings settings;
     TrackingReceiver tracker;
+    CabCenter cab;
     TrackingClock clock;
     std::mutex mutex;
     AsyncInputManager input;
@@ -138,6 +139,7 @@ struct Runtime {
 };
 
 void changed(Runtime& runtime) {
+    runtime.cab.set_tracking(runtime.settings.enabled || runtime.hold_active);
     runtime.tracker.set_settings(runtime.settings.tracking);
     ++runtime.revision;
     runtime.save_message = "Saving settings...";
@@ -194,9 +196,8 @@ void update_tracking(Runtime& runtime, double now, double /*callback_dt*/, bool 
     if (!step.should_step) return;
     if (foreground && !runtime.foreground_last && runtime.settings.recenter_on_focus) runtime.tracker.recenter();
     runtime.foreground_last = foreground;
-    runtime.tracker.set_enabled((runtime.settings.enabled || runtime.hold_active) && foreground);
-    runtime.output = runtime.tracker.tick(step.now_seconds, step.dt_seconds);
-    if (runtime.output.reset_view) request_cab_center();
+    runtime.output = tick_cab_tracking(runtime.tracker, runtime.cab,
+        runtime.settings.enabled || runtime.hold_active, foreground, step.now_seconds, step.dt_seconds);
     const auto source = runtime.tracker.active_source();
     if ((runtime.output.receiving != runtime.receiving_last || source != runtime.source_last) &&
         now - runtime.previous_status_time >= 1.0) {
@@ -354,7 +355,7 @@ void menu_draw(void* context, NativeMenuUi& ui) {
         modified = true;
     }
     if (cab_center_ready())
-        ui.text("Re-center restores the vehicle's forward view when you return to the cab.", MenuTextTone::Muted);
+        ui.text("Entering first person centers your head and restores the vehicle's forward view.", MenuTextTone::Muted);
     ui.text("Steady view reduces sensitivity and jitter; leaning and auto-centering turn off.", MenuTextTone::Muted);
     ui.spacer();
     ui.header("Tobii sensitivity");
@@ -376,7 +377,7 @@ void menu_draw(void* context, NativeMenuUi& ui) {
     modified |= ui.checkbox("auto_center", "Auto Center Enabled", tracking.auto_center_enabled);
     if (tracking.auto_center_enabled) {
         ui.text("Slowly adapts small resting shifts near center after 1.5 seconds.", MenuTextTone::Muted);
-        ui.text("Turn this off to keep a fixed neutral until you press Re-center.", MenuTextTone::Muted);
+        ui.text("Cab entry and manual resets work even with Auto Center off.", MenuTextTone::Muted);
     }
     ui.spacer();
     ui.header("Position");
@@ -464,11 +465,12 @@ DWORD WINAPI initialize(void*) {
         g_directory = module_directory();
         if (g_directory.empty()) { signal_result(false); return 1; }
         initialize_async_log(g_directory);
-        log_message("DirtTownTobii 2.0.1 starting. Automatic UDP and FreeTrack tracking input.");
+        log_message("DirtTownTobii 2.0.2 starting. Automatic UDP and FreeTrack tracking input.");
         log_game_build();
         auto runtime = std::make_unique<Runtime>();
         bool defaults_updated = false;
         runtime->settings = load_settings(defaults_updated);
+        runtime->cab.set_tracking(runtime->settings.enabled);
         runtime->defaults_backup_pending = defaults_updated;
         runtime->tracker.set_settings(runtime->settings.tracking);
         if (!runtime->tracker.start(runtime->settings.port)) {
@@ -483,7 +485,7 @@ DWORD WINAPI initialize(void*) {
             log_message(("Listening exclusively on 127.0.0.1:" + std::to_string(runtime->settings.port) + ".").c_str());
         else log_message(runtime->tracker.udp_error().c_str());
         log_message("FreeTrack input enabled. The first live source is selected automatically.");
-        const bool camera = install_camera_hook(provide_camera, runtime.get(), log_message);
+        const bool camera = install_camera_hook(provide_camera, runtime.get(), log_message, runtime->cab);
         if (!camera) log_message("Camera hook was not enabled. See the preceding error.");
         const bool menu = install_native_menu(menu_draw, menu_frame, runtime.get(), log_message);
         if (!camera && !menu) {

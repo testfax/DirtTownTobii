@@ -9,18 +9,19 @@ class PoseCache {
     std::mutex mutex;
     const void *world = nullptr, *camera = nullptr;
     uint32_t tick = 0;
+    uint64_t entry = 0;
     double stamp = 0;
     CameraOffset pose{};
 public:
-    void save(const void* sim, const void* view, uint32_t step, double now, CameraOffset value) {
+    void save(const void* sim, const void* view, uint32_t step, double now, CameraOffset value, uint64_t visit) {
         std::unique_lock lock(mutex, std::try_to_lock);
         if (!lock) return;
-        world=sim; camera=view; tick=step; stamp=now; pose=value;
+        world=sim; camera=view; tick=step; stamp=now; pose=value; entry=visit;
     }
-    bool take(const void* sim, const void* view, uint32_t step, double now, CameraOffset& value) {
+    bool take(const void* sim, const void* view, uint32_t step, double now, CameraOffset& value, uint64_t visit) {
         std::unique_lock lock(mutex, std::try_to_lock);
         if (!lock) return false;
-        const bool match = world && world==sim && camera==view && tick==step &&
+        const bool match = world && world==sim && camera==view && tick==step && entry==visit &&
                            now>=stamp && now-stamp<0.1;
         world=nullptr;
         if (match) value=pose;

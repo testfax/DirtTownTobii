@@ -39,7 +39,7 @@ void* provider_context = nullptr;
 CameraLogger logger = nullptr;
 std::atomic<bool> ready{false};
 std::atomic<bool> center_enabled{false};
-CabCenter cab_center;
+CabCenter* cab_center = nullptr;
 using NameDraw = void (*)(void*, void*, const void*);
 using Occupied = void* (*)(void*);
 using Blocked = unsigned char (*)(void*);
@@ -167,39 +167,47 @@ CameraOffset sample(void* world, const void* camera, bool plate) {
     const double now = static_cast<double>(stamp.QuadPart) / counter_frequency;
     uint32_t tick = 0;
     const bool valid_tick = names_enabled && read_world(world,addresses.tick_offset,tick);
+    const auto visit=cab_center->entry_number();
     CameraOffset value;
-    if (valid_tick && !plate && poses.take(world,camera,tick,now,value)) return value;
+    if (valid_tick && !plate && poses.take(world,camera,tick,now,value,visit)) return value;
     thread_local double previous = 0;
     const double dt = previous ? std::clamp(now-previous,0.0,0.1) : 1.0/60.0;
     previous = now;
     value = pose_provider(provider_context,now,dt);
-    if (valid_tick && plate) poses.save(world,camera,tick,now,value);
+    if (valid_tick && plate) poses.save(world,camera,tick,now,value,visit);
     return value;
 }
 
+bool read_view(void* world, CabView& view) {
+    return read_world(world,addresses.camera_mode_offset,view.mode) &&
+        (view.mode!=1 || read_world(world,addresses.seat_offset,view.occupant));
+}
+
+bool cab_allowed(void* world) {
+    return !native_menu_is_open() && game_has_focus() && occupied(world) && !blocked(world);
+}
+
 bool cab(void* world) {
-    int32_t mode=-1,player=-1,seat=-1;
-    return !native_menu_is_open() && game_has_focus() &&
-        read_world(world,addresses.camera_mode_offset,mode) && mode==1 &&
-        read_world(world,addresses.player_mode_offset,player) && player==2 &&
-        read_world(world,addresses.seat_offset,seat) && seat>=0 && seat<4096 &&
-        occupied(world) && !blocked(world);
+    CabView view;
+    return read_view(world,view) && view.first_person() && cab_allowed(world);
 }
 
 // The loader calls this on the game thread immediately before Dirt Town
 // computes its view. Never retain the controller or write from render/UI code.
 void before_camera(uintptr_t controller) noexcept {
-    if (!ready.load(std::memory_order_acquire) || !cab_center.requested() ||
+    if (!ready.load(std::memory_order_acquire) ||
         controller<=addresses.camera_mode_offset || controller%alignof(uint32_t)) return;
     auto* world=reinterpret_cast<void*>(controller-addresses.camera_mode_offset);
-    if (!cab(world)) return;
+    CabView view;
+    if (!read_view(world,view) ||
+        !cab_center->observe(controller-addresses.camera_mode_offset,view) || !cab_allowed(world)) return;
     MEMORY_BASIC_INFORMATION region{};
     auto* state=reinterpret_cast<unsigned char*>(controller);
     if (!VirtualQuery(state,&region,sizeof(region)) || region.State!=MEM_COMMIT ||
         region.Protect!=PAGE_READWRITE || region.RegionSize<CabCenter::size ||
         controller-reinterpret_cast<uintptr_t>(region.BaseAddress)>region.RegionSize-CabCenter::size)
         return;
-    if (cab_center.apply({state,CabCenter::size})) {
+    if (cab_center->apply({state,CabCenter::size})) {
         static bool reported=false;
         if (!reported) {
             reported=true;
@@ -318,7 +326,7 @@ void disable_camera_hooks(bool remove_unused) {
 }
 }
 
-bool install_camera_hook(CameraProvider provider, void* context, CameraLogger log_callback) {
+bool install_camera_hook(CameraProvider provider, void* context, CameraLogger log_callback, CabCenter& center) {
     if (ready.load(std::memory_order_acquire)) return true;
     logger = log_callback;
     if (!provider) { log("Cannot install camera hook: missing tracking provider"); return false; }
@@ -341,7 +349,7 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
         const MH_STATUS init = MH_Initialize();
         if (init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED)
             throw std::runtime_error(std::string("MinHook initialization failed: ") + MH_StatusToString(init));
-        pose_provider = provider; provider_context = context;
+        pose_provider = provider; provider_context = context; cab_center = &center;
         auto create = [&](unsigned index, std::uint32_t rva, void* detour, void** original) {
             void* target = reinterpret_cast<void*>(module_base + rva);
             const MH_STATUS status = MH_CreateHook(target, detour, original);
@@ -394,7 +402,7 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
         } else if (loader && loader->Subscribe &&
                    loader->Subscribe("DirtTownTobii",ML_CAMERA,reinterpret_cast<void*>(&before_camera))) {
             center_enabled.store(true,std::memory_order_release);
-            log("Forward cab reset ready. Using Mod Loader's camera event.");
+            log("Forward cab reset ready. Automatic recenter on first-person entry enabled.");
         } else {
             log("Forward cab reset unavailable. Check the camera event in mod.toml and update Mod Loader.");
         }
@@ -421,7 +429,6 @@ void shutdown_camera_hook() {
 }
 bool camera_hook_ready() { return ready.load(std::memory_order_acquire); }
 bool cab_center_ready() { return camera_hook_ready() && center_enabled.load(std::memory_order_acquire); }
-void request_cab_center() { if (cab_center_ready()) cab_center.request(); }
 const UiAddresses& native_ui_addresses() { return addresses.ui; }
 std::uint64_t camera_frames_applied() { return applied_frames.load(std::memory_order_relaxed); }
 std::uint64_t camera_roll_projections_applied() { return roll_projections.load(std::memory_order_relaxed); }

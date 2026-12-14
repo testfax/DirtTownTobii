@@ -239,6 +239,27 @@ UiAddresses resolve_ui(const GameImage& g) {
     return result;
 }
 
+// Check the timer's data flow without pinning temporary XMM registers to
+// one compiler allocation. These are the two-byte VEX forms used below.
+bool timer_registers(std::string_view held, std::string_view released) {
+    // ModR/M = 10 reg 100 for [rsp+disp32]. The following SIB byte and
+    // each instruction's opcode are checked by the surrounding patterns.
+    auto stack_reg=[](uint8_t operand) {
+        require((operand & 0xc7)==0x84, "Changed Look Behind stack operand");
+        return (operand >> 3) & 7;
+    };
+    const int input=stack_reg(held[24]);
+    const int sum=stack_reg(held[33]);
+    const int elapsed=stack_reg(held[51]);
+    const int tap=stack_reg(released[3]);
+    // VADDSD's first source is encoded inverted in VEX.vvvv. Its result
+    // must be the value stored, and both comparisons must use the reloads.
+    return uint8_t(held[31])==(0xfb ^ (input<<3)) && stack_reg(held[42])==sum &&
+           uint8_t(held[60])==(0x05 | (elapsed<<3)) &&
+           tap!=0 && uint8_t(released[16])==(0xc0 | (tap<<3)) &&
+           uint8_t(released[34])==(0xc0 | tap);
+}
+
 void resolve_cab_center(const GameImage& g, uint32_t mode_site, uint32_t mode) {
     const auto frame=g.owner(mode_site);
     const auto body=g.region(frame.rva,frame.size,executable);
@@ -249,13 +270,14 @@ void resolve_cab_center(const GameImage& g, uint32_t mode_site, uint32_t mode) {
     // Follow the released Look Behind action to the short-tap branch. The
     // held and released paths must use the same timer and threshold.
     auto key=Pattern("ba150000004c89f9e8????????84c00f84????????c5fb10??24????????"
-                     "c5??58ac24????????c5fb11ac24????????c5fb10??24????????"
+                     "c5??58??24????????c5fb11??24????????c5fb10??24????????"
                      "c5f92f??????????0f97c041388424????????742641888424????????"
                      "41c68424????????0041c68424????????0041c78424????????00000000")
         .unique(body,frame.rva,"Look Behind input");
     auto tap=g.relative(key+17);
     require(at(tap,"c5fb10??24????????c5f957c0c5f92f??0f86????????c5fb1005????????"
                    "c5f92f??0f87????????48c78424????????00000000e9????????") &&
+            timer_registers(body.substr(key-frame.rva,68),body.substr(tap-frame.rva,41)) &&
             g.value(key+26)==g.value(key+44) && g.value(key+44)==g.value(key+53) &&
             g.value(key+53)==g.value(tap+5) && g.value(tap+5)==g.value(tap+45) &&
             g.relative(key+61)==g.relative(tap+27) &&
