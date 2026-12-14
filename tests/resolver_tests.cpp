@@ -43,6 +43,7 @@ std::string mapped(const std::string& b, U32 delta=0) {
 
 struct Expected {
     const char* build;
+    const char* id;
     U32 world,call1,call2,projection,vert,frag,occupied,blocked,mode,player,seat;
     U32 draw,name_call,camera,tick,header_call,mode_read,mode_check,camera_load;
     U32 look_key,select_mode,reset,controller,update;
@@ -50,18 +51,25 @@ struct Expected {
 };
 
 constexpr Expected dec10{
-    "27290801",0xbe7b20,0x9156e2,0x87fa10,0xdfd50,0x1361ee0,0x1361fa0,
+    "27290801","5c25db8fe242",0xbe7b20,0x9156e2,0x87fa10,0xdfd50,0x1361ee0,0x1361fa0,
     0xc7e810,0xc51e00,0x356e0,0x15b60,0x15b5c,
     0x12055d0,0x8a9166,0x35ba0,0x173a4,0x12638cf,0x8a081d,0x8a0880,0x89a6ab,
     0x8a045d,0x8aa49f,0x8ab4ad,0x89bc25,0x8a2628,
     {0x128D730,0x175A600,0x1751620,0x1755090,0x17550D0,0x177C050,0x1788970,0x178BB90,0x1788E00,0x128B780,0x128C640,0x1289BC0,0x12680B0,0x128E190,0x1267E10,0x1267F00,0x1755290,0x17552F0,0x175A6D0,0x175A6F0,0x175B230,0x17EA9D0,0x17B4720,0x178dbf0,0x1268340}
 };
 constexpr Expected dec13{
-    "27345207",0xc5b460,0x980162,0x8e7870,0xe6150,0x13d6ea0,0x13d6f60,
+    "27345207","3c3449b46d64",0xc5b460,0x980162,0x8e7870,0xe6150,0x13d6ea0,0x13d6f60,
     0xce6220,0xcb9fa0,0x34a00,0x154f0,0x154ec,
     0x12742b0,0x918b6d,0x34ec0,0x16d44,0x12d917f,0x90fc3c,0x90fc9f,0x9098bb,
     0x90f87d,0x919de2,0x91b324,0x90aeb6,0x911bf8,
     {0x1302BF0,0x17CF5C0,0x17C65E0,0x17CA050,0x17CA090,0x17F1010,0x17FD930,0x1800B50,0x17FDDC0,0x1300C40,0x1301B00,0x12FEDE0,0x12DD8B0,0x1303650,0x12DD610,0x12DD700,0x17CA250,0x17CA2B0,0x17CF690,0x17CF6B0,0x17D01F0,0x185F990,0x18296E0,0x1802bb0,0x12ddb40}
+};
+constexpr Expected hotfix{
+    "25c710534b58","25c710534b58",0xc5b4a0,0x9801a2,0x8e7870,0xe6150,0x13d7a20,0x13d7ae0,
+    0xce6260,0xcb9fe0,0x34a00,0x154f0,0x154ec,
+    0x12749b0,0x919384,0x34ec0,0x16d44,0x12d9cff,0x90fb8d,0x90fbf0,0x9097fa,
+    0x90f7cd,0x919d01,0x91b6ce,0x90ade4,0x911b58,
+    {0x1303770,0x17d0140,0x17c7160,0x17cabd0,0x17cac10,0x17f1b90,0x17fe4b0,0x18016d0,0x17fe940,0x13017c0,0x1302680,0x12ff960,0x12de430,0x13041d0,0x12de190,0x12de280,0x17cadd0,0x17cae30,0x17d0210,0x17d0230,0x17d0d70,0x1860510,0x182a260,0x1803730,0x12de6c0}
 };
 constexpr uintptr_t base=0x7ff600000000ull;
 void check(const CameraAddresses& a, const Expected& e, U32 shift=0, U32 fields=0) {
@@ -131,6 +139,29 @@ void shared_render_tests(std::string& m,const Expected& e) {
     }
     std::cout<<"PASS "<<e.build<<" shared render calls, loader refusal, Settings without camera\n";
 }
+void timer_tests(std::string& m,const Expected& e) {
+    const U32 key=e.look_key, tap=key+21+get(m,key+17);
+    const auto held=m.substr(key,68), released=m.substr(tap,41);
+    // A different compiler allocation with the same timer computation.
+    // Load into XMM1, add into XMM7, reload into XMM6 and XMM5.
+    m[key+24]=char(0x8c); m[key+31]=char(0xf3);
+    m[key+33]=m[key+42]=char(0xbc);
+    m[key+51]=char(0xb4); m[key+60]=char(0x35);
+    m[tap+3]=char(0xac); m[tap+16]=char(0xe8); m[tap+34]=char(0xc5);
+    check(resolve_camera_addresses(m,base,true),e);
+    // A different register on just one side of any data dependency must
+    // disable only forward reset, even with a loader-routed camera event.
+    for (auto addr : {key+24,key+31,key+33,key+42,key+51,key+60,tap+3,tap+16,tap+34}) {
+        const int mask=addr==tap+34 ? 1 : 8;
+        m[addr]^=mask;
+        auto a=resolve_camera_addresses(m,base,true);
+        assert(!a.center_error.empty() && a.renderer==e.world && a.ui.general_call && a.name_draw && a.projection);
+        m[addr]^=mask;
+    }
+    m.replace(key,held.size(),held);
+    m.replace(tap,released.size(),released);
+    std::cout<<"PASS "<<e.build<<" timer register changes and inconsistent operands\n";
+}
 void exercise(const std::string& file,const Expected& e) {
     check(resolve_camera_addresses(file,0),e);
     std::string m=mapped(file);
@@ -138,7 +169,8 @@ void exercise(const std::string& file,const Expected& e) {
     // The loader routes the camera event before any other plugin runs.
     set(m,e.update+1,U32(m.size()+0x20000)-e.update-5);
     shared_render_tests(m,e);
-    for (auto addr : {e.look_key+1,e.look_key+17,e.look_key+72,e.select_mode+4,
+    timer_tests(m,e);
+    for (auto addr : {e.look_key+1,e.look_key+17,e.look_key+33,e.look_key+42,e.look_key+72,e.select_mode+4,
                       e.select_mode+13,e.reset+4,e.reset+8,e.reset+16,e.reset+25,
                       e.reset+34,e.reset+43,e.controller+4,e.update-42}) {
         m[addr]^=1;
@@ -190,7 +222,7 @@ void exercise(const std::string& file,const Expected& e) {
                     e.name_call-65,e.name_call-30}) {
         set(m,shift+at,get(m,shift+at)+change);
     }
-    auto id=m.find(e.world==dec13.world ? "3c3449b46d64" : "5c25db8fe242");
+    auto id=m.find(e.id);
     assert(id!=m.npos);
     m.replace(id,12,"0000abcd1234");
     check(resolve_camera_addresses(m,base),e,shift,change);
@@ -207,8 +239,9 @@ int main(int argc,char** argv) {
         std::ifstream input(argv[i], std::ios::binary);
         if (!input) return 1;
         std::string file{std::istreambuf_iterator<char>(input),{}};
-        if (file.find("3c3449b46d64")!=file.npos) exercise(file,dec13);
-        else if (file.find("5c25db8fe242")!=file.npos) exercise(file,dec10);
+        if (file.find(hotfix.id)!=file.npos) exercise(file,hotfix);
+        else if (file.find(dec13.id)!=file.npos) exercise(file,dec13);
+        else if (file.find(dec10.id)!=file.npos) exercise(file,dec10);
         else {
             auto a=resolve_camera_addresses(file,0);
             std::cout<<"Scan result, renderer "<<std::hex<<a.renderer<<", roll "<<a.projection
