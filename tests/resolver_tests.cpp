@@ -75,6 +75,8 @@ constexpr uintptr_t base=0x7ff600000000ull;
 void check(const CameraAddresses& a, const Expected& e, U32 shift=0, U32 fields=0) {
     assert(a.camera_error.empty());
     assert(a.center_error.empty());
+    assert(a.gyro_error.empty() && a.cab_aim_offset == e.mode + fields + 0x17c);
+    assert(a.cab_active_offset == e.mode + fields + 0x310);
     assert(a.renderer==e.world+shift && a.projection==e.projection+shift);
     assert(a.vertex_uniforms==e.vert+shift && a.fragment_uniforms==e.frag+shift);
     assert(a.occupied==e.occupied+shift && a.blocked==e.blocked+shift);
@@ -170,6 +172,17 @@ void exercise(const std::string& file,const Expected& e) {
     set(m,e.update+1,U32(m.size()+0x20000)-e.update-5);
     shared_render_tests(m,e);
     timer_tests(m,e);
+    // A changed cab branch disables only the optional gyro. Confirm both
+    // the raw look pair and the post-tilt roll/activation writes.
+    const auto aim = m.find(std::string("\xc4\xc1\x7a\x58\x86\x74\x01\x00\x00",9));
+    assert(aim!=m.npos);
+    for (auto delta : {5,33,54,102,959,967,995,1009}) {
+        m[aim+delta]^=1;
+        auto a=resolve_camera_addresses(m,base,true);
+        assert(!a.cab_aim_offset && !a.cab_active_offset && !a.gyro_error.empty());
+        assert(a.renderer==e.world && a.projection && a.ui.general_call && a.name_draw && a.center_error.empty());
+        m[aim+delta]^=1;
+    }
     for (auto addr : {e.look_key+1,e.look_key+17,e.look_key+33,e.look_key+42,e.look_key+72,e.select_mode+4,
                       e.select_mode+13,e.reset+4,e.reset+8,e.reset+16,e.reset+25,
                       e.reset+34,e.reset+43,e.controller+4,e.update-42}) {

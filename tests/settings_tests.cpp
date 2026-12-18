@@ -80,6 +80,9 @@ void test_full_round_trip() {
     AppSettings source;
     source.port = 54321;
     source.enabled = false;
+    require(source.cab_gyro && parse_settings("[tracking]\nenabled=1\n").cab_gyro,
+            "new and existing profiles default to cab gyro");
+    source.cab_gyro = false;
     source.recenter_on_focus = false;
     auto& t = source.tracking;
     t.gains = {{-10, 7.12345678901234, -2.25, 6.125, -3.875, -0.625}};
@@ -111,6 +114,7 @@ void test_full_round_trip() {
     require(warnings.empty(), "complete valid profile round trip has no warning");
     require(copy.port == source.port, "port round trip");
     require(copy.enabled == source.enabled, "enabled round trip");
+    require(!copy.cab_gyro,"cab gyro off persists");
     require(copy.recenter_on_focus == source.recenter_on_focus, "focus recenter round trip");
     for (unsigned i = 0; i < 6; ++i) near(copy.tracking.gains[i], t.gains[i], "all applied gains round trip");
     near(copy.tracking.max_translation_cm, t.max_translation_cm, "position limit round trip");

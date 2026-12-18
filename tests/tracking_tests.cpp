@@ -284,7 +284,7 @@ void test_floating_jitter_reduction() {
     filter.accept({0, 0, 0, 30, -20, 5}, .01);
     auto output = filter.step(.01, .01);
     check_near(output.offset.yaw_deg, 29.65, "intentional turn follows in same frame with bounded jitter offset");
-    check_near(output.offset.pitch_deg, -19.65, "negative pitch uses symmetric floating deadband");
+    check_near(output.offset.pitch_deg, -20, "large pitch motion follows without a fixed angular offset");
     check_near(output.offset.roll_deg, 4.65, "floating deadband is per rotational axis");
     filter.accept({0, 0, 0, 30.1, -20.1, 5.1}, .02);
     const auto retained = filter.step(.02, .01).offset;
@@ -299,7 +299,7 @@ void test_floating_jitter_reduction() {
         maximum_jitter[2] = std::max(maximum_jitter[2], std::abs(output.offset.roll_deg - retained.roll_deg));
     }
     check_near(maximum_jitter[0], 0, "off-center bounded yaw noise cannot move retained view");
-    check_near(maximum_jitter[1], 0, "off-center bounded pitch noise cannot move retained view");
+    require(maximum_jitter[1] < .01, "pitch damping keeps 0.1 degree alternating noise under 0.01 degrees");
     check_near(maximum_jitter[2], 0, "off-center bounded roll noise cannot move retained view");
 
     // Small successive intentional movements must accumulate against a fixed
