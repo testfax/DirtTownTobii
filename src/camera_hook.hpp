@@ -9,6 +9,7 @@ struct CameraOffset {
     double x_cm = 0, y_cm = 0, z_cm = 0;
     double yaw_deg = 0, pitch_deg = 0, roll_deg = 0;
     bool active = false;
+    bool gyro = false;
 };
 using CameraProvider = CameraOffset (*)(void* context, double now_seconds, double dt_seconds);
 using CameraLogger = void (*)(const char* message);
@@ -22,6 +23,7 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
 void shutdown_camera_hook();
 bool camera_hook_ready();
 bool cab_center_ready();
+bool cab_gyro_ready();
 const UiAddresses& native_ui_addresses();
 std::uint64_t camera_frames_applied();
 std::uint64_t camera_roll_projections_applied();

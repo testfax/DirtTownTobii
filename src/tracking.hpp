@@ -32,8 +32,8 @@ struct TrackingSettings {
     double max_pitch_deg = 80.0;
     double max_roll_deg = 30.0;
     double rotation_deadzone_deg = 1.0;
-    // Floating rotation deadband at every viewing angle, in physical head
-    // degrees before gain. Zero disables it and restores the old response.
+    // Physical degrees before gain. Yaw and roll use a floating deadband.
+    // Pitch uses this as the range for extra damping, without backlash.
     double jitter_reduction_degrees = 0.35;
     double translation_deadzone_cm = 0.30;
     // Per-axis x/y/z dead zones. A negative value uses the legacy common
@@ -84,6 +84,15 @@ private:
     Pose center_{};
     Pose filtered_{};
     std::array<double, 3> retained_rotation_{};
+    // Intermediate values of two cascaded one-pole filters, in output units.
+    double pitch_stage_ = 0.0;
+    double height_stage_ = 0.0;
+    double fast_updates_seconds_ = 0.0;
+    void reset_vertical() noexcept {
+        fast_updates_seconds_ = 0.0;
+        pitch_stage_ = filtered_.pitch_deg;
+        height_stage_ = filtered_.y_cm;
+    }
     Pose auto_center_anchor_{};
     double last_received_seconds_ = 0.0;
     double auto_center_steady_seconds_ = 0.0;

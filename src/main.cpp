@@ -266,7 +266,7 @@ CameraOffset provide_camera(void* context, double now, double dt) noexcept {
         // Never hold a camera pose waiting for an ImGui frame. The shared clock
         // accounts each real interval once if UI and renderer both update it.
         update_tracking(runtime, now, dt, foreground);
-        return camera_offset_from_tracking(runtime.output);
+        return camera_offset_from_tracking(runtime.output, runtime.settings.cab_gyro);
     } catch (...) { return {}; }
 }
 
@@ -347,6 +347,10 @@ void menu_draw(void* context, NativeMenuUi& ui) {
                   runtime.output.offset.yaw_deg, runtime.output.offset.pitch_deg, runtime.output.offset.roll_deg);
     ui.text(pose, MenuTextTone::Muted);
     modified |= ui.checkbox("tracking_enabled", "Head Tracking - Enabled", settings.enabled);
+    if (cab_gyro_ready())
+        modified |= ui.checkbox("cab_gyro", "Cab gyro stabilization", settings.cab_gyro);
+    else if (camera_hook_ready())
+        ui.text("Cab gyro unavailable for this build.", MenuTextTone::Warning);
     if (ui.button("recenter_now", "Re-center now")) runtime.tracker.recenter();
     ui.same_line();
     if (ui.button("steady_view", "Steady view preset")) {
@@ -465,7 +469,7 @@ DWORD WINAPI initialize(void*) {
         g_directory = module_directory();
         if (g_directory.empty()) { signal_result(false); return 1; }
         initialize_async_log(g_directory);
-        log_message("DirtTownTobii 2.0.2 starting. Automatic UDP and FreeTrack tracking input.");
+        log_message("DirtTownTobii 2.0.2 starting. Cab gyro stabilization build. Automatic UDP and FreeTrack tracking input.");
         log_game_build();
         auto runtime = std::make_unique<Runtime>();
         bool defaults_updated = false;

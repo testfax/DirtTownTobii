@@ -15,6 +15,7 @@ struct AppSettings {
     TrackingSettings tracking;
     std::uint16_t port = 4243;
     bool enabled = true;
+    bool cab_gyro = true;
     bool recenter_on_focus = false;
     unsigned defaults_revision = kDefaultsRevision;
     std::array<InputBinding, kActionCount> bindings;

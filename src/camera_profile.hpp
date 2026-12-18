@@ -26,6 +26,9 @@ struct CameraAddresses {
     int redirected_call = -1;
     uint32_t projection = 0, vertex_uniforms = 0, fragment_uniforms = 0;
     uint32_t name_draw = 0, name_return = 0, camera_offset = 0, tick_offset = 0;
+    // Relative to world. Zero if we cannot verify both stores and their inputs.
+    uint32_t cab_aim_offset = 0, cab_active_offset = 0;
+    std::string gyro_error;
     UiAddresses ui{};
     std::string camera_error, roll_error, name_error, ui_error, center_error;
 };

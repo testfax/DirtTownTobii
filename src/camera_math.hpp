@@ -7,7 +7,7 @@
 
 namespace dirt_town_tobii {
 // Native renderer camera layout confirmed by public source and SDK offsets.
-// Preserve the fourth position lane and the field after FOV byte-for-byte.
+// The fourth position lane is retained. The field after FOV is native roll in radians.
 struct NativeCamera {
     double position[4];
     float yaw, pitch, fov, preserved, near_z, far_z;
@@ -26,9 +26,8 @@ inline bool valid_native_camera(const NativeCamera& c) {
            std::isfinite(c.fov) && c.fov > 0 && c.fov < 180;
 }
 
-// Compose head orientation in the current native camera's local coordinate
-// system. The stock camera is always the baseline; offsets never feed back into
-// the next frame, and ordinary mouse/vehicle camera movement remains additive.
+// Compose the head pose in the local frame of this draw's camera copy.
+// This copy can already be stabilized. No offsets feed back into the next frame.
 inline bool apply_camera_offset(const NativeCamera& source, const CameraOffset& head,
                                 NativeCamera& output) {
     std::memcpy(&output, &source, sizeof(output));
@@ -38,9 +37,7 @@ inline bool apply_camera_offset(const NativeCamera& source, const CameraOffset& 
     if (std::abs(head.x_cm) > 300 || std::abs(head.y_cm) > 300 || std::abs(head.z_cm) > 300 ||
         std::abs(head.yaw_deg) > 360 || std::abs(head.pitch_deg) > 180 ||
         std::abs(head.roll_deg) > 360) return false;
-    // Native yaw/pitch and position still use the established composition.
-    // Roll is applied to the desktop view matrices by the render-scoped hooks;
-    // The world camera preserves 0x2c. Only the nameplate copy sets it.
+    // Head roll is applied separately to the view matrices during rendering.
     if (head.x_cm == 0 && head.y_cm == 0 && head.z_cm == 0 &&
         head.yaw_deg == 0 && head.pitch_deg == 0) return true;
     constexpr double pi = 3.1415926535897932384626433832795;

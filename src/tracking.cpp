@@ -50,6 +50,31 @@ double deadzone(double value, double width) noexcept {
     return std::copysign(std::max(0.0, std::abs(value) - width), value);
 }
 
+// Exact step response of two equal cascaded low-pass filters. Splitting the
+// configured response time in half keeps the mean delay of a steady sweep.
+// The second stage gives the camera continuous velocity on held input.
+double vertical_response(double value, double& stage, double target,
+                         double dt, double response) noexcept {
+    if (response <= 0) return stage = target;
+    if (dt <= 0) return value;
+    const double x = 2.0 * dt / response;
+    if (x >= 50.0) return stage = target;
+    const double decay = std::exp(-x);
+    const double next = target + decay * ((value - target) + x * (stage - target));
+    stage = target + decay * (stage - target);
+    return next;
+}
+
+// Reduce small, rapid pitch fluctuations around any viewing angle. As the
+// error grows, ease out the added damping. There is no fixed angle to cross
+// to reverse direction and no extra delay if jitter reduction is off.
+double pitch_damping(double error, double jitter, double gain) noexcept {
+    const double radius = jitter * std::abs(gain);
+    if (radius <= 0) return 0;
+    const double fraction = error / radius;
+    return std::min(.120, .18 * jitter) / (1.0 + fraction * fraction);
+}
+
 int socket_error() noexcept {
 #ifdef _WIN32
     return WSAGetLastError();
@@ -119,6 +144,8 @@ void PoseFilter::set_settings(const TrackingSettings& settings) noexcept {
     settings_.smoothing_seconds = bounded(settings_.smoothing_seconds, 0, 2, defaults.smoothing_seconds);
     settings_.loss_return_seconds = bounded(settings_.loss_return_seconds, 0, 2, defaults.loss_return_seconds);
     settings_.timeout_seconds = bounded(settings_.timeout_seconds, 0.05, 5, defaults.timeout_seconds);
+    pitch_stage_ = std::clamp(pitch_stage_, -settings_.max_pitch_deg, settings_.max_pitch_deg);
+    height_stage_ = std::clamp(height_stage_, -settings_.max_translation_cm, settings_.max_translation_cm);
 }
 
 bool PoseFilter::accept(const Pose& pose, double now_seconds) noexcept {
@@ -132,6 +159,7 @@ bool PoseFilter::accept(const Pose& pose, double now_seconds) noexcept {
         have_auto_center_anchor_ = false;
         auto_center_steady_seconds_ = 0;
         have_retained_rotation_ = false;
+        reset_vertical();
     }
     latest_ = pose;
     last_received_seconds_ = now_seconds;
@@ -144,6 +172,7 @@ void PoseFilter::reset() noexcept {
     latest_ = {};
     center_ = {};
     filtered_ = {};
+    reset_vertical();
     retained_rotation_.fill(0);
     have_retained_rotation_ = false;
     auto_center_anchor_ = {};
@@ -220,6 +249,7 @@ TrackingOutput PoseFilter::step(double now_seconds, double dt_seconds) noexcept 
     if (live && (!have_center_ || recenter_pending_)) {
         center_ = latest_;
         if (!preserve_offset_on_center_) filtered_ = {};
+        reset_vertical();
         preserve_offset_on_center_ = false;
         retained_rotation_.fill(0);
         have_retained_rotation_ = true;
@@ -242,8 +272,8 @@ TrackingOutput PoseFilter::step(double now_seconds, double dt_seconds) noexcept 
             if (i < 3 && !settings_.translation_enabled)
                 continue;
             double delta = current[i] - center[i];
-            if (i >= 3) {
-                delta = std::remainder(delta, 360.0);
+            if (i >= 3) delta = std::remainder(delta, 360.0);
+            if (i == 3 || i == 5) {
                 auto& retained = retained_rotation_[i - 3];
                 const double jitter = settings_.jitter_reduction_degrees;
                 // A bounded play operator suppresses micro-movement around
@@ -276,9 +306,22 @@ TrackingOutput PoseFilter::step(double now_seconds, double dt_seconds) noexcept 
     // Time-based exponential response is independent of the game's frame rate.
     const double tau = live && enabled_ ? settings_.smoothing_seconds : settings_.loss_return_seconds;
     const double alpha = tau <= 0 ? 1.0 : -std::expm1(-dt / tau);
+    // A single delayed render after fast callbacks must not apply the newest
+    // pose as if it had been held for the whole pause. Keep real time for
+    // packet age, loss, and sustained low frame rates.
+    const double vertical_dt = dt > .025 && fast_updates_seconds_ >= .08 ? 1.0 / 60.0 : dt;
+    fast_updates_seconds_ = dt > .020 ? 0.0 : std::min(.080, fast_updates_seconds_ + dt);
     auto filtered = values(filtered_);
     for (std::size_t i = 0; i < filtered.size(); ++i) {
-        filtered[i] += alpha * (target[i] - filtered[i]);
+        if (live && enabled_ && i == 4) {
+            const double extra = pitch_damping(target[i] - filtered[i],
+                settings_.jitter_reduction_degrees, settings_.gains[i]);
+            filtered[i] = vertical_response(filtered[i], pitch_stage_, target[i], vertical_dt, tau + extra);
+        } else if (live && enabled_ && i == 1 && settings_.translation_enabled) {
+            filtered[i] = vertical_response(filtered[i], height_stage_, target[i], vertical_dt, tau);
+        } else {
+            filtered[i] += alpha * (target[i] - filtered[i]);
+        }
         filtered[i] = std::clamp(filtered[i], -limits[i], limits[i]);
         if (std::abs(filtered[i]) < 1e-6)
             filtered[i] = 0;
@@ -286,6 +329,8 @@ TrackingOutput PoseFilter::step(double now_seconds, double dt_seconds) noexcept 
             filtered[i] = 0;
     }
     filtered_ = make_pose(filtered);
+    if (!live || !enabled_) reset_vertical();
+    if (!settings_.translation_enabled) height_stage_ = 0;
     return {filtered_, live, enabled_, accepted_, rejected_};
 }
 

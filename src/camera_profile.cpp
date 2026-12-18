@@ -310,6 +310,32 @@ void resolve_cab_center(const GameImage& g, uint32_t mode_site, uint32_t mode) {
             "Changed camera event argument");
 }
 
+void resolve_cab_gyro(const GameImage& g, CameraAddresses& out) {
+    // Locate the controller's independent yaw and pitch *before* the cab
+    // basis is applied. Check the same look pair cleared by the F6 reset,
+    // Look Behind, the native pitch clamp and the two consecutive stores.
+    const auto at = site(g, "cab aim before tilt",
+        "c4c17a5886????????c5e857d241807e10007408c5fa1015????????"
+        "c4c172588e????????c5ea58c0c5fa1015????????"
+        "c4c17a1186????????c5f82fd1c5fa114620770cc5fa1015????????c5ea5dd1"
+        "4c8d8424????????488d9424????????c4c17a1196????????c5fa104e20");
+    const auto yaw = g.value(at+54);
+    require(g.value(at+5) == CabCenter::look && g.value(at+33) == CabCenter::look+4 &&
+            yaw == CabCenter::look+8 && g.value(at+102) == yaw+4,
+            "Inconsistent cab look and aim fields");
+    const auto fn = g.owner(at);
+    const auto body = g.region(fn.rva,fn.size,executable);
+    const auto roll = Pattern("c5fa11462c4180be????????000f85????????c5fa104630"
+        "c4e37921462810c4c1781386????????c74630cdcc4c3d41c686????????01")
+        .unique(body,fn.rva,"cab roll and active view");
+    const auto active = g.value(roll+8);
+    require(roll > at+106 && active > yaw+8 && active < 0x500 &&
+            g.value(roll+36)==active+4 && g.value(roll+50)==active,
+            "Inconsistent cab activation fields");
+    out.cab_aim_offset = out.camera_mode_offset + yaw;
+    out.cab_active_offset = out.camera_mode_offset + active;
+}
+
 void resolve_roll(const GameImage& g, CameraAddresses& out) {
     auto renderer = g.owner(out.renderer);
     auto body = g.region(renderer.rva,renderer.size,executable);
@@ -423,6 +449,10 @@ CameraAddresses resolve_camera(const GameImage& g, bool loader_chaining) {
 
     try { resolve_cab_center(g,mode,out.camera_mode_offset); }
     catch (const std::runtime_error& e) { out.center_error=e.what(); }
+    if (out.center_error.empty()) {
+        try { resolve_cab_gyro(g,out); }
+        catch (const std::runtime_error& e) { out.gyro_error=e.what(); }
+    } else out.gyro_error = "Cab controller layout unavailable";
     try { resolve_roll(g,out); }
     catch (const std::runtime_error& e) { out.roll_error=e.what(); }
     try {

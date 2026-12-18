@@ -20,9 +20,9 @@ TrackingOutput tick_cab_tracking(Tracker& tracker, CabCenter& cab, bool enabled,
 
 // Shared by the renderer provider and both transport integration tests. Keep all six
 // axes here so an accepted tracking channel cannot disappear at the hand-off.
-inline CameraOffset camera_offset_from_tracking(const TrackingOutput& output) noexcept {
+inline CameraOffset camera_offset_from_tracking(const TrackingOutput& output, bool gyro = false) noexcept {
     return {output.offset.x_cm, output.offset.y_cm, output.offset.z_cm,
             output.offset.yaw_deg, output.offset.pitch_deg, output.offset.roll_deg,
-            output.accepted_packets > 0};
+            output.accepted_packets > 0, gyro && output.enabled && output.receiving};
 }
 }

@@ -102,6 +102,7 @@ AppSettings parse_settings(std::string_view text, std::vector<std::string>* warn
     auto& t = result.tracking;
     result.port = static_cast<std::uint16_t>(number("port", 4243, 1024, 65535));
     result.enabled = number("enabled", 1, 0, 1) >= .5;
+    result.cab_gyro = number("cab_gyro", 1, 0, 1) >= .5;
     result.recenter_on_focus = number("recenter_on_focus", result.recenter_on_focus ? 1 : 0, 0, 1) >= .5;
     result.defaults_revision = static_cast<unsigned>(number("defaults_revision", 0, 0, 1000000));
     constexpr const char* gain_names[] = {"x_gain", "y_gain", "z_gain", "yaw_gain", "pitch_gain", "roll_gain"};
@@ -150,6 +151,7 @@ std::string serialize_settings(const AppSettings& settings) {
     auto write = [&](const char* name, auto value) { output << name << '=' << value << '\n'; };
     write("defaults_revision", settings.defaults_revision);
     write("port", settings.port); write("enabled", settings.enabled ? 1 : 0);
+    write("cab_gyro", settings.cab_gyro ? 1 : 0);
     write("yaw_gain", t.gains[3]); write("pitch_gain", t.gains[4]); write("roll_gain", t.gains[5]);
     write("yaw_limit_degrees", t.max_yaw_deg); write("pitch_limit_degrees", t.max_pitch_deg);
     write("roll_limit_degrees", t.max_roll_deg);

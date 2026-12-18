@@ -10,6 +10,7 @@
 #include "roll_math.hpp"
 #include "camera_profile.hpp"
 #include "cab_center.hpp"
+#include "cab_gyro.hpp"
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -46,7 +47,9 @@ using Blocked = unsigned char (*)(void*);
 NameDraw original_name = nullptr;
 Occupied occupied = nullptr;
 Blocked blocked = nullptr;
-PoseCache poses;
+PoseCache<ViewSample> poses;
+CabHeight suspension;
+std::mutex suspension_mutex;
 bool roll_enabled = false, names_enabled = false;
 thread_local bool nested = false;
 std::atomic<std::uint64_t> applied_frames{0};
@@ -162,22 +165,6 @@ void fragment_uniform_hook(void* command, std::uint32_t slot, const void* data, 
     original_fragment_uniform(command, slot, rolled_uniform(slot, data, length, copy), length);
 }
 
-CameraOffset sample(void* world, const void* camera, bool plate) {
-    LARGE_INTEGER stamp{}; QueryPerformanceCounter(&stamp);
-    const double now = static_cast<double>(stamp.QuadPart) / counter_frequency;
-    uint32_t tick = 0;
-    const bool valid_tick = names_enabled && read_world(world,addresses.tick_offset,tick);
-    const auto visit=cab_center->entry_number();
-    CameraOffset value;
-    if (valid_tick && !plate && poses.take(world,camera,tick,now,value,visit)) return value;
-    thread_local double previous = 0;
-    const double dt = previous ? std::clamp(now-previous,0.0,0.1) : 1.0/60.0;
-    previous = now;
-    value = pose_provider(provider_context,now,dt);
-    if (valid_tick && plate) poses.save(world,camera,tick,now,value,visit);
-    return value;
-}
-
 bool read_view(void* world, CabView& view) {
     return read_world(world,addresses.camera_mode_offset,view.mode) &&
         (view.mode!=1 || read_world(world,addresses.seat_offset,view.occupant));
@@ -187,9 +174,45 @@ bool cab_allowed(void* world) {
     return !native_menu_is_open() && game_has_focus() && occupied(world) && !blocked(world);
 }
 
-bool cab(void* world) {
+// Both draw paths share the same controller aim, stabilized height and
+// tracked pose. Only the camera copy used for drawing is changed.
+bool prepare_camera(void* world, const void* camera, bool plate,
+                    NativeCamera& copy, CameraOffset& offset) {
+    LARGE_INTEGER stamp{};
+    QueryPerformanceCounter(&stamp);
+    const double now = static_cast<double>(stamp.QuadPart) / counter_frequency;
+    uint32_t tick = 0;
+    const bool valid_tick = names_enabled && read_world(world,addresses.tick_offset,tick);
+    const auto visit = cab_center->entry_number();
+    ViewSample sample{};
+    const bool cached = valid_tick && !plate && poses.take(world,camera,tick,now,sample,visit);
+    if (!cached) {
+        thread_local double previous = 0;
+        const double dt = previous ? std::clamp(now-previous,0.0,0.1) : 1.0/60.0;
+        previous = now;
+        sample.head = pose_provider(provider_context,now,dt);
+    }
+    offset = sample.head;
     CabView view;
-    return read_view(world,view) && view.first_person() && cab_allowed(world);
+    NativeCamera source{};
+    if (!offset.active || !read_view(world,view) || !view.first_person() || !cab_allowed(world) ||
+        !copy_readable(camera,&source,sizeof(source)) || !valid_native_camera(source)) return false;
+
+    if (!cached && addresses.cab_aim_offset) {
+        CabAim aim{};
+        unsigned char in_cab = 0;
+        const bool usable = offset.gyro &&
+            read_world(world, addresses.cab_active_offset, in_cab) && in_cab == 1 &&
+            read_world(world, addresses.cab_aim_offset, aim) && aim.valid();
+        // Protect only a few arithmetic operations. No game, tracking or
+        // logging calls are made while holding the shared height lock.
+        std::lock_guard guard(suspension_mutex);
+        if (usable)
+            sample.base = suspension.sample(world,view.occupant.seat,visit,now,source.position[1],aim);
+        else suspension.reset();
+    }
+    if (plate && valid_tick) poses.save(world,camera,tick,now,sample,visit);
+    return compose_cab_view(source,sample,copy);
 }
 
 // The loader calls this on the game thread immediately before Dirt Town
@@ -231,13 +254,12 @@ void name_hook(void* ui, void* list, const void* camera) {
     }
     DrawScope scope;
     void* world = reinterpret_cast<void*>(view-addresses.camera_offset);
-    alignas(32) NativeCamera source{}, copy{};
+    alignas(32) NativeCamera copy{};
     const void* final_camera = camera;
     try {
-        const auto offset=sample(world,camera,true);
-        if (offset.active && cab(world) && copy_readable(camera,&source,sizeof(source)) &&
-            apply_camera_offset(source,offset,copy)) {
-            // Only the nameplate path consumes the angle at +0x2c in radians.
+        CameraOffset offset;
+        if (prepare_camera(world,camera,true,copy,offset)) {
+            // Nameplates consume head roll directly in radians.
             if (roll_enabled) copy.preserved = float(offset.roll_deg * 0.017453292519943295);
             final_camera=&copy;
         }
@@ -259,10 +281,8 @@ void render_with_camera(NativeRender next, bool gameplay, void* renderer, void* 
     bool use_roll = false;
     const void* final_camera = camera;
     try {
-        const auto offset = sample(world,camera,false);
-        NativeCamera source{};
-        if (offset.active && cab(world) &&
-            copy_readable(camera, &source, sizeof(source)) && apply_camera_offset(source, offset, copy)) {
+        CameraOffset offset;
+        if (prepare_camera(world,camera,false,copy,offset)) {
             final_camera = &copy;
             if (roll_enabled && offset.roll_deg != 0) {
                 // Verified full-build renderer dimensions: current render
@@ -406,6 +426,9 @@ bool install_camera_hook(CameraProvider provider, void* context, CameraLogger lo
         } else {
             log("Forward cab reset unavailable. Check the camera event in mod.toml and update Mod Loader.");
         }
+        if (addresses.cab_aim_offset)
+            log("Cab gyro ready. Verified native look before machine pitch and roll.");
+        else log("Cab gyro unavailable: "+addresses.gyro_error);
         ready.store(true, std::memory_order_release);
         char details[384];
         std::snprintf(details, sizeof(details), "Startup scan passed. Renderer=0x%X, gameplay returns=0x%X/0x%X, mode/player/seat=0x%X/0x%X/0x%X, camera/tick=0x%X/0x%X",
@@ -428,6 +451,7 @@ void shutdown_camera_hook() {
     // This DLL and its callback context remain resident until normal game exit.
 }
 bool camera_hook_ready() { return ready.load(std::memory_order_acquire); }
+bool cab_gyro_ready() { return camera_hook_ready() && addresses.cab_aim_offset != 0; }
 bool cab_center_ready() { return camera_hook_ready() && center_enabled.load(std::memory_order_acquire); }
 const UiAddresses& native_ui_addresses() { return addresses.ui; }
 std::uint64_t camera_frames_applied() { return applied_frames.load(std::memory_order_relaxed); }
