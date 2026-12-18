@@ -42,7 +42,7 @@ def main():
     package = out/'DirtTownTobii-2.0.2.zip'
     with zipfile.ZipFile(package,'w') as archive:
         for f in (dll,Path('mod.toml')):
-            info=zipfile.ZipInfo('DirtTownTobii/'+f.name,(2026,12,14,0,0,0))
+            info=zipfile.ZipInfo('DirtTownTobii/'+f.name,(2026,12,18,0,0,0))
             info.create_system=3
             info.external_attr=0o100644<<16
             archive.writestr(info,f.read_bytes(),compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)

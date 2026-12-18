@@ -4,6 +4,16 @@ Windows x64 head tracking for Dirt Town vehicle cabs. The plugin accepts OpenTra
 
 [Download DirtTownTobii-2.0.2.zip](https://github.com/testfax/DirtTownTobii/releases/download/v2.0.2/DirtTownTobii-2.0.2.zip) · [Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.2) · [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader/releases)
 
+## Cab gyro stabilization
+
+With live tracking in first person, the camera uses your look direction before the machine adds pitch and roll. The horizon stays steady as the cab rocks. The view follows cab turns, mouse input, Look Behind and your head movement. The camera smooths vertical bumps within 6 cm of the seat height before applying your own lean. The cab itself can still move in the frame.
+
+Small changes in head pitch and vertical lean are smoother between tracker updates. The pitch filter lets you reverse direction without having to clear another dead zone. Existing sensitivity, bindings and forward recentering still work.
+
+**Cab gyro stabilization** defaults to on, including with older INI files. Compare the same stretch of rough ground with the switch on and off under **Settings → Tobii Eye Tracker 5 and 6 → Edit**. Leave the other settings unchanged. The switch is saved as `cab_gyro` in the INI's `[tracking]` section.
+
+The log entry `Cab gyro ready` confirms that the game exposes a recognized camera layout. If the layout check fails, the mod keeps the game's usual cab motion and reports the failure. With tracking off or the signal lost, cab stabilization is inactive. The camera changes apply to the rendered view only.
+
 ## Install or upgrade
 
 1. Close Dirt Town. Back up your existing Tobii folder outside the game's mods folder.
@@ -38,6 +48,8 @@ The plugin checks the loaded game's code once at startup. It finds the renderer 
 
 ## Troubleshooting
 
+If you already have 2.0.2, replace the two plugin files to get the gyro update. The startup line for this build includes `Cab gyro stabilization build`.
+
 Check `mods/modloader.log` to see if the loader started the plugin. Copy `mods/DirtTownTobii/DirtTownTobii.log` before restarting. Look for `DirtTownTobii 2.0.2`, `Startup scan passed` and `Camera hook ready`. If a feature is unavailable, the log identifies its failed check. Include the Steam build number and relevant log lines in [a bug report](https://github.com/testfax/DirtTownTobii/issues).
 
 ## Build and test
@@ -59,15 +71,16 @@ The resolver tests compare actual addresses on the three builds below, then move
 
 | Steam build | Game ID | Offline check |
 | --- | --- | --- |
-| 27290801 | `5c25db8fe242` | Camera, forward reset, roll, Settings and nameplate targets verified |
-| 27345207 | `3c3449b46d64` | Camera, forward reset, roll, Settings and nameplate targets verified |
-| Unknown | `25c710534b58` | Camera, forward reset, roll, Settings and nameplate targets verified |
+| 27290801 | `5c25db8fe242` | Camera, cab gyro, forward reset, roll, Settings and nameplate targets verified |
+| 27345207 | `3c3449b46d64` | Camera, cab gyro, forward reset, roll, Settings and nameplate targets verified |
+| 27366926 | `25c710534b58` | Camera, cab gyro, forward reset, roll, Settings and nameplate targets verified |
 
 These checks run offline. They cannot verify live Windows gameplay, Tobii hardware, Settings interaction or multiplayer visuals.
 
 ## Source
 
 - [Startup resolver](src/camera_profile.cpp) and [UI signatures](src/ui_signatures.inc)
+- [Cab stabilization](src/cab_gyro.hpp) and [motion tests](tests/gyro_tests.cpp)
 - [Camera integration](src/camera_hook.cpp) and [single-use pose sharing](src/pose_cache.hpp)
 - [Settings panel](src/native_menu.cpp) and [input configuration](src/app_settings.cpp)
 - [Offline tests](tests) and [third-party notices](licenses)

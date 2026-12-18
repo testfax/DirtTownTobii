@@ -19,4 +19,11 @@ plugins on builds it does not recognize. If tracking stops after a game update,
 check mods\modloader.log and save mods\DirtTownTobii\DirtTownTobii.log before
 restarting. Include the Steam build number when reporting a problem.
 
+Cab gyro stabilization defaults to on. Look for "Cab gyro ready" in
+DirtTownTobii.log. With tracking active in first person, watch a distant
+point while crossing bumps. Use Settings > Tobii Eye Tracker 5 and 6 > Edit
+to compare the same route with Cab gyro stabilization off. Leave sensitivity
+and smoothing unchanged. Turning the cab and moving your head should still
+move the view. Short vertical bumps are damped within 6 cm of seat height.
+
 https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.2
