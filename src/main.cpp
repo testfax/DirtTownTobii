@@ -348,9 +348,9 @@ void menu_draw(void* context, NativeMenuUi& ui) {
     ui.text(pose, MenuTextTone::Muted);
     modified |= ui.checkbox("tracking_enabled", "Head Tracking - Enabled", settings.enabled);
     if (cab_gyro_ready())
-        modified |= ui.checkbox("cab_gyro", "Cab gyro stabilization", settings.cab_gyro);
+        modified |= ui.checkbox("cab_gyro", "Lock camera to horizon", settings.cab_gyro);
     else if (camera_hook_ready())
-        ui.text("Cab gyro unavailable for this build.", MenuTextTone::Warning);
+        ui.text("Lock camera to horizon is unavailable for this build.", MenuTextTone::Warning);
     if (ui.button("recenter_now", "Re-center now")) runtime.tracker.recenter();
     ui.same_line();
     if (ui.button("steady_view", "Steady view preset")) {
@@ -469,7 +469,7 @@ DWORD WINAPI initialize(void*) {
         g_directory = module_directory();
         if (g_directory.empty()) { signal_result(false); return 1; }
         initialize_async_log(g_directory);
-        log_message("DirtTownTobii 2.0.2 starting. Cab gyro stabilization build. Automatic UDP and FreeTrack tracking input.");
+        log_message("DirtTownTobii 2.0.3 starting. Horizon lock build. Automatic UDP and FreeTrack tracking input.");
         log_game_build();
         auto runtime = std::make_unique<Runtime>();
         bool defaults_updated = false;
