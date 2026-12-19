@@ -1,4 +1,5 @@
 #include "cab_gyro.hpp"
+#include "app_settings.hpp"
 #include "pose_cache.hpp"
 #include "tracking_camera.hpp"
 #include "roll_math.hpp"
@@ -67,6 +68,37 @@ void capture(double look, double rendered_yaw, double rendered_pitch, double rol
     }
 }
 
+void switch_with_live_tracking() {
+    auto settings = parse_settings("[tracking]\nenabled=1\ncab_gyro=0\n");
+    assert(settings.enabled && !settings.cab_gyro);
+    TrackingOutput t{};
+    t.receiving = t.enabled = true;
+    t.accepted_packets = 1;
+    t.offset = {2, 5, -3, 19, -8, 4};
+    NativeCamera cab{{3, 31.04, 5, 0}, angle(41), angle(-14), 80, angle(6), .05f, 800};
+    NativeCamera previous{}, result{};
+    assert(apply_camera_offset(cab, camera_offset_from_tracking(t, false), previous));
+    // Keep a valid, different horizon sample around when switching off.
+    // None of its yaw, pitch, roll correction or damped height may leak through.
+    ViewSample view{};
+    view.base = {{angle(40), angle(-9)}, 31, true};
+    for (bool checked : {false, true, false, true, false}) {
+        settings.cab_gyro = checked;
+        settings = parse_settings(serialize_settings(settings));
+        assert(settings.enabled && settings.cab_gyro == checked);
+        view.head = camera_offset_from_tracking(t, settings.cab_gyro);
+        assert(view.head.active && view.head.gyro == checked);
+        near(view.head.roll_deg, 4);
+        assert(compose_cab_view(cab, view, result));
+        if (!checked) {
+            assert(!std::memcmp(&result, &previous, sizeof(result)));
+        } else {
+            near(result.preserved, 0);
+            assert(result.pitch != previous.pitch && result.position[1] != previous.position[1]);
+        }
+    }
+}
+
 void motion(int fps) {
     int world=1,other=2;
     CabHeight suspension;
@@ -105,6 +137,7 @@ void motion(int fps) {
 }
 }
 int main() {
+    switch_with_live_tracking();
     capture(-79.89,-79.304,-9.638,3.727,35.688);
     capture(121.05,121.427,-7.718,2.406,36.015);
     for (int fps : {30,60,120,165,240}) motion(fps);
