@@ -18,7 +18,7 @@ The log entry `Cab gyro ready` confirms that the game exposes a recognized camer
 ## Install or upgrade
 
 1. Close Dirt Town. Back up your existing Tobii folder outside the game's mods folder.
-2. Use a Mod Loader release that recognizes your game build. For game ID `25c710534b58`, use Mod Loader 4.0.1 or a newer release that supports it.
+2. Use a Mod Loader release that recognizes your game build. The staging3 build listed below was identified with Mod Loader 4.0.6. Older loaders may skip the plugin.
 3. Extract the player ZIP into the game's mods folder. Replace **both** files in `mods/DirtTownTobii/`. The updated `mod.toml` requests the camera event used for cab resets. Keep only one copy of the mod.
 4. Keep your `DirtTownTobii.ini`. The ZIP contains only the DLL and manifest. Fresh installs can use the built-in defaults.
 5. Start tracking in OpenTrack and launch the game through Steam. Open **Settings → Tobii Eye Tracker 5 and 6 → Edit** to adjust controls. Face the monitor when you enter first person.
@@ -40,7 +40,7 @@ Look for `Forward cab reset ready` in the log. The first successful reset logs `
 
 ## What changes after a game update
 
-The plugin checks the loaded game's code once at startup. It finds the renderer and cab functions by matching instruction patterns, verifies which functions call each other, and reads the game data offsets from those instructions. This lets compatible changes in addresses and layouts work without a new Tobii release. No signature scans run per frame.
+Public and staging branches use the same startup checks. The plugin does not require a specific Steam build ID or branch name. It finds the renderer and cab functions by matching instruction patterns, verifies which functions call each other, and reads the game data offsets from those instructions. This lets compatible changes in addresses and layouts work without a new Tobii release. The checks cover two compiler layouts and verify the Look Behind flag before allowing a cab reset. No signature scans run per frame.
 
 - The loader decides whether native plugins can start. [Loader 4.0.0 skips them on unrecognized builds](https://github.com/veilednet/DirtTownModLoader/blob/v4.0.0/docs/GAME_VERSIONS.md). Check for a loader update first.
 - If the core camera checks fail or give conflicting results, the game keeps its normal camera.
@@ -63,16 +63,17 @@ python3 test.py --package
 The build produces `build/DirtTownTobii.dll`, `build/dirttowntobii_2.0.3.zip` and its SHA-256 checksum. The test runner also accepts local game executables as read-only data.
 
 ```sh
-python3 test.py --package /path/to/Dec10/dirttown.exe /path/to/Dec13/dirttown.exe /path/to/25c710534b58/dirttown.exe
+python3 test.py --package /path/to/Dec10/dirttown.exe /path/to/Dec13/dirttown.exe /path/to/25c710534b58/dirttown.exe /path/to/staging3/dirttown.exe
 ```
 
-The resolver tests compare actual addresses on the three builds below, then move all mapped sections, change build IDs and field offsets, and introduce conflicting or damaged targets in memory. A different executable can be supplied for a diagnostic scan. It has no expected-address fixture. The tests never run or distribute the game.
+The resolver tests compare actual addresses on the four builds below, then move all mapped sections, change build IDs and field offsets, and introduce conflicting or damaged targets in memory. For an unfamiliar executable, the diagnostic scan exits with an error if any camera feature or Settings cannot be verified. The tests never run or distribute the game.
 
 | Steam build | Game ID | Offline check |
 | --- | --- | --- |
 | 27290801 | `5c25db8fe242` | Camera, cab gyro, forward reset, roll, Settings and nameplate targets verified |
 | 27345207 | `3c3449b46d64` | Camera, cab gyro, forward reset, roll, Settings and nameplate targets verified |
 | 27366926 | `25c710534b58` | Camera, cab gyro, forward reset, roll, Settings and nameplate targets verified |
+| 27489676 (staging3) | `6b14b4017d86` | Camera, cab gyro, forward reset, roll, Settings and nameplate targets verified |
 
 These checks run offline. They cannot verify live Windows gameplay, Tobii hardware, Settings interaction or multiplayer visuals.
 
