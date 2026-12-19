@@ -48,6 +48,7 @@ struct Expected {
     U32 draw,name_call,camera,tick,header_call,mode_read,mode_check,camera_load;
     U32 look_key,select_mode,reset,controller,update;
     std::array<U32,size_t(Ui::Count)> ui;
+    bool r15 = false;
 };
 
 constexpr Expected dec10{
@@ -71,10 +72,18 @@ constexpr Expected hotfix{
     0x90f7cd,0x919d01,0x91b6ce,0x90ade4,0x911b58,
     {0x1303770,0x17d0140,0x17c7160,0x17cabd0,0x17cac10,0x17f1b90,0x17fe4b0,0x18016d0,0x17fe940,0x13017c0,0x1302680,0x12ff960,0x12de430,0x13041d0,0x12de190,0x12de280,0x17cadd0,0x17cae30,0x17d0210,0x17d0230,0x17d0d70,0x1860510,0x182a260,0x1803730,0x12de6c0}
 };
+constexpr Expected staging3{
+    "staging3 27489676","6b14b4017d86",0xcdd8a0,0x9ff332,0x94e730,0xeb710,0x14b02a0,0x14b0360,
+    0xd69820,0xd3ef40,0x351e0,0x158a0,0x1589c,
+    0x132cc30,0x9957dd,0x356a0,0x171e4,0x13968bf,0x98c030,0x98c092,0x985aa6,
+    0x98bc72,0x99616f,0x9980ea,0x987100,0x98e077,
+    {0x13db330,0x18a9240,0x18a0260,0x18a3cd0,0x18a3d10,0x18cac90,0x18d75b0,0x18da7d0,0x18d7a40,0x13d9380,0x13da240,0x13d7520,0x139aff0,0x13dbd90,0x139ad50,0x139ae40,0x18a3ed0,0x18a3f30,0x18a9310,0x18a9330,0x18a9e70,0x1939610,0x1903360,0x18dc830,0x139b280},
+    true
+};
 constexpr uintptr_t base=0x7ff600000000ull;
 void check(const CameraAddresses& a, const Expected& e, U32 shift=0, U32 fields=0) {
     assert(a.camera_error.empty());
-    assert(a.center_error.empty());
+    assert(a.center_error.empty() && a.behind_offset == (e.r15 ? 0x11u : 0x10u));
     assert(a.gyro_error.empty() && a.cab_aim_offset == e.mode + fields + 0x17c);
     assert(a.cab_active_offset == e.mode + fields + 0x310);
     assert(a.renderer==e.world+shift && a.projection==e.projection+shift);
@@ -142,7 +151,8 @@ void shared_render_tests(std::string& m,const Expected& e) {
     std::cout<<"PASS "<<e.build<<" shared render calls, loader refusal, Settings without camera\n";
 }
 void timer_tests(std::string& m,const Expected& e) {
-    const U32 key=e.look_key, tap=key+21+get(m,key+17);
+    // Align the common timer block at key + 21 in either encoding.
+    const U32 key=e.look_key-(e.r15 ? 3u : 0u), tap=key+21+get(m,key+17);
     const auto held=m.substr(key,68), released=m.substr(tap,41);
     // A different compiler allocation with the same timer computation.
     // Load into XMM1, add into XMM7, reload into XMM6 and XMM5.
@@ -174,31 +184,66 @@ void exercise(const std::string& file,const Expected& e) {
     timer_tests(m,e);
     // A changed cab branch disables only the optional gyro. Confirm both
     // the raw look pair and the post-tilt roll/activation writes.
-    const auto aim = m.find(std::string("\xc4\xc1\x7a\x58\x86\x74\x01\x00\x00",9));
+    const auto aim = e.r15 ? m.find(std::string("\xc5\xfa\x58\x83\x74\x01\x00\x00",8))
+                           : m.find(std::string("\xc4\xc1\x7a\x58\x86\x74\x01\x00\x00",9));
     assert(aim!=m.npos);
-    for (auto delta : {5,33,54,102,959,967,995,1009}) {
+    const auto gyro_fields=e.r15 ? std::array<int,9>{4,14,30,54,81,1008,1015,1042,1055}
+                                : std::array<int,9>{5,16,33,54,102,959,967,995,1009};
+    for (auto delta : gyro_fields) {
         m[aim+delta]^=1;
         auto a=resolve_camera_addresses(m,base,true);
         assert(!a.cab_aim_offset && !a.cab_active_offset && !a.gyro_error.empty());
         assert(a.renderer==e.world && a.projection && a.ui.general_call && a.name_draw && a.center_error.empty());
         m[aim+delta]^=1;
     }
-    for (auto addr : {e.look_key+1,e.look_key+17,e.look_key+33,e.look_key+42,e.look_key+72,e.select_mode+4,
-                      e.select_mode+13,e.reset+4,e.reset+8,e.reset+16,e.reset+25,
-                      e.reset+34,e.reset+43,e.controller+4,e.update-42}) {
+    const U32 d=e.r15 ? 3 : 4;
+    const auto key=e.look_key, timer=key+(e.r15 ? 18 : 21);
+    const auto behind=key+(e.r15 ? 68 : 72), store=key+(e.r15 ? 77 : 82);
+    const auto follow=store+4+d, smooth=follow+5+d, elapsed=smooth+5+d;
+    const auto look=e.reset+d, reset_follow=look+8+d, reset_smooth=reset_follow+5+d;
+    const auto reset_elapsed=reset_smooth+5+d;
+    for (auto addr : {key+1,timer-4,timer+12,timer+21,behind,e.select_mode+d,
+                      e.select_mode+d+9,look,look+4,reset_follow,reset_smooth,
+                      reset_elapsed,reset_elapsed+9,e.controller+d,e.update-42}) {
         m[addr]^=1;
         auto a=resolve_camera_addresses(m,base,true);
         assert(!a.center_error.empty() && a.renderer==e.world && a.ui.general_call && a.name_draw && a.projection);
         m[addr]^=1;
     }
-    for (auto addr : {e.world,e.world+0xdc,e.world+0x79e,e.call1,e.call2+1,e.mode_read,e.mode_check,e.occupied+10,
+    for (auto addr : {e.world,e.world+0xdc,e.world+(e.r15 ? 0x7b2 : 0x79e),e.call1,e.call2+1,e.mode_read,e.mode_check,e.occupied+10,
                       e.blocked+34,e.occupied+45,e.blocked+52}) {
         m[addr]^=1;
         rejected(m);
         m[addr]^=1;
     }
+    // Exercise another valid pair of XMM registers, then corrupt a stack
+    // operand and a value dependency. The two visible camera angles must
+    // share the same argument and math function.
+    const auto pitch=m.find(std::string("\xc5\xfa\x10\x40\x24\xe8",6),e.world);
+    assert(pitch!=m.npos && pitch>e.world+42 && pitch<e.world+0x2000);
+    const auto reload=pitch-18;
+    auto saved=m.substr(reload,18);
+    m[reload+1]=char(0x7a); m[reload+3]=char(0x94);
+    m[reload+10]=char(0xfa); m[reload+12]=char(0xbc);
+    check(resolve_camera_addresses(m,base,true),e);
+    for (auto at : {reload+1,reload+3,reload+5,reload+10,reload+12,reload+14}) {
+        m[at]^=1; rejected(m); m[at]^=1;
+    }
+    m[reload+10]=m[reload+1]; m[reload+12]=m[reload+3];
+    rejected(m);
+    m.replace(reload,18,saved);
+    // Seeing both valid compiler encodings must never select the first
+    // plausible camera via scan order. Construct the other form in memory.
+    auto mode=m.substr(e.mode_read-d,38+d);
+    if (e.r15) mode.replace(2,1,std::string("\xbc\x24",2));
+    else mode.replace(2,2,std::string("\xbf",1));
+    const auto spare=e.world+600;
+    auto keep=m.substr(spare,mode.size());
+    m.replace(spare,mode.size(),mode);
+    rejected(m);
+    m.replace(spare,mode.size(),keep);
     // Redirect the exclusion check to a near-twin which returns the opposite boolean.
-    U32 edge=e.mode_check-4+55+1;
+    U32 edge=e.mode_check+52;
     set(m,edge,get(m,edge)+0x110);
     rejected(m);
     set(m,edge,get(m,edge)-0x110);
@@ -229,15 +274,16 @@ void exercise(const std::string& file,const Expected& e) {
     const U32 shift=0x3000, change=0x180;
     m=mapped(file,shift);
     for (auto at : {e.mode_read,e.mode_check,e.occupied+10,e.occupied+34,e.blocked+9,e.blocked+34,
-                    e.look_key+72,e.look_key+82,e.look_key+90,e.look_key+99,e.look_key+108,
-                    e.select_mode+4,e.reset+4,e.reset+16,e.reset+25,e.reset+34,e.controller+4,
-                    e.call1-18,e.call2-22,e.camera_load-8,e.camera_load,e.camera_load+26,e.camera_load+61,
-                    e.name_call-65,e.name_call-30}) {
+                    behind,store,follow,smooth,elapsed,
+                    e.select_mode+d,look,reset_follow,reset_smooth,reset_elapsed,e.controller+d,
+                    e.call1-18,e.call2-22,e.camera_load-(d+4),e.camera_load,
+                    e.camera_load+(e.r15 ? 24 : 26),e.camera_load+(e.r15 ? 58 : 61),
+                    e.name_call-(e.r15 ? 64 : 65),e.name_call-30}) {
         set(m,shift+at,get(m,shift+at)+change);
     }
     auto id=m.find(e.id);
     assert(id!=m.npos);
-    m.replace(id,12,"0000abcd1234");
+    for (; id!=m.npos; id=m.find(e.id,id+12)) m.replace(id,12,"0000abcd1234");
     check(resolve_camera_addresses(m,base),e,shift,change);
     std::cout<<"PASS "<<e.build<<" raw and mapped image, relocated code, new build ID and fields, "
                 "ambiguous and corrupt targets, feature isolation\n";
@@ -252,14 +298,18 @@ int main(int argc,char** argv) {
         std::ifstream input(argv[i], std::ios::binary);
         if (!input) return 1;
         std::string file{std::istreambuf_iterator<char>(input),{}};
-        if (file.find(hotfix.id)!=file.npos) exercise(file,hotfix);
+        if (file.find(staging3.id)!=file.npos) exercise(file,staging3);
+        else if (file.find(hotfix.id)!=file.npos) exercise(file,hotfix);
         else if (file.find(dec13.id)!=file.npos) exercise(file,dec13);
         else if (file.find(dec10.id)!=file.npos) exercise(file,dec10);
         else {
             auto a=resolve_camera_addresses(file,0);
             std::cout<<"Scan result, renderer "<<std::hex<<a.renderer<<", roll "<<a.projection
                      <<", plates "<<a.name_draw<<", Settings "<<a.ui.general_call<<"\n"
-                     <<a.camera_error<<" "<<a.roll_error<<" "<<a.name_error<<" "<<a.ui_error<<" "<<a.center_error<<"\n";
+                     <<a.camera_error<<" "<<a.roll_error<<" "<<a.name_error<<" "<<a.ui_error<<" "<<a.center_error<<" "<<a.gyro_error<<"\n";
+            if (!a.renderer || !a.projection || !a.name_draw || !a.ui.general_call ||
+                !a.behind_offset || !a.cab_aim_offset || !a.cab_active_offset) return 1;
+            std::cout<<"All required features resolved. No address fixture for this build.\n";
         }
     }
 }

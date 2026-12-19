@@ -87,6 +87,25 @@ void exercise(TrackingSource source) {
 }
 }
 int main() {
+    // Only the verified Look Behind flag may delay the reset. The byte
+    // next to it serves a different purpose and must remain untouched.
+    for (unsigned flag : {0x10u,0x11u}) {
+        CabCenter reset;
+        Controller state{};
+        put(state,0,1u);
+        put(state,CabCenter::look,1.2f);
+        state[flag]=1;
+        auto held=state;
+        reset.request();
+        assert(!reset.apply(state,flag) && reset.requested() && state==held);
+        assert(!reset.apply(state,0) && !reset.apply(state,0x12) && state==held);
+        state[flag]=0;
+        state[flag^1]=1;
+        assert(reset.apply(state,flag) && !reset.requested());
+        assert(state[flag^1]==1 && state[flag]==0);
+        for (unsigned i=0;i<8;++i) assert(state[CabCenter::look+i]==0);
+    }
+
     exercise(TrackingSource::Udp);
     exercise(TrackingSource::FreeTrack);
     std::puts("PASS forward cab reset, UDP and FreeTrack, held rear view, stale feed and mouse movement");
