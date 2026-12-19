@@ -1,16 +1,17 @@
-# Dirt Town Tobii 2.0.2
+# Dirt Town Tobii 2.0.3
 
 Windows x64 head tracking for Dirt Town vehicle cabs. The plugin accepts OpenTrack UDP on 127.0.0.1 port 4243 and FreeTrack shared memory. It selects the first live input. Existing bindings and the INI format are supported.
 
-[Download DirtTownTobii-2.0.2.zip](https://github.com/testfax/DirtTownTobii/releases/download/v2.0.2/DirtTownTobii-2.0.2.zip) · [Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.2) · [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader/releases)
+[Download dirttowntobii_2.0.3.zip](https://github.com/testfax/DirtTownTobii/releases/download/v2.0.3/dirttowntobii_2.0.3.zip) · [Release notes](https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.3) · [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader/releases)
 
-## Cab gyro stabilization
+## Lock camera to horizon
 
-With live tracking in first person, the camera uses your look direction before the machine adds pitch and roll. The horizon stays steady as the cab rocks. The view follows cab turns, mouse input, Look Behind and your head movement. The camera smooths vertical bumps within 6 cm of the seat height before applying your own lean. The cab itself can still move in the frame.
+Open **Settings → Tobii Eye Tracker 5 and 6 → Edit**. The checkbox is just below **Head Tracking - Enabled**. It replaces the label **Cab gyro stabilization** and keeps your saved choice.
 
-Small changes in head pitch and vertical lean are smoother between tracker updates. The pitch filter lets you reverse direction without having to clear another dead zone. Existing sensitivity, bindings and forward recentering still work.
+- **Checked** keeps the horizon steady as the machine pitches and rolls. It softens vertical bumps within 6 cm of seat height. The view still follows cab turns, mouse input and your head.
+- **Unchecked** restores the previous first-person camera. The view follows the machine’s pitch, roll and vertical movement while Tobii tracks your head.
 
-**Cab gyro stabilization** defaults to on, including with older INI files. Compare the same stretch of rough ground with the switch on and off under **Settings → Tobii Eye Tracker 5 and 6 → Edit**. Leave the other settings unchanged. The switch is saved as `cab_gyro` in the INI's `[tracking]` section.
+The setting saves automatically as `cab_gyro` under `[tracking]` and defaults to on. Both modes keep your sensitivity, smoothing, bindings and forward recentering.
 
 The log entry `Cab gyro ready` confirms that the game exposes a recognized camera layout. If the layout check fails, the mod keeps the game's usual cab motion and reports the failure. With tracking off or the signal lost, cab stabilization is inactive. The camera changes apply to the rendered view only.
 
@@ -48,9 +49,7 @@ The plugin checks the loaded game's code once at startup. It finds the renderer 
 
 ## Troubleshooting
 
-If you already have 2.0.2, replace the two plugin files to get the gyro update. The startup line for this build includes `Cab gyro stabilization build`.
-
-Check `mods/modloader.log` to see if the loader started the plugin. Copy `mods/DirtTownTobii/DirtTownTobii.log` before restarting. Look for `DirtTownTobii 2.0.2`, `Startup scan passed` and `Camera hook ready`. If a feature is unavailable, the log identifies its failed check. Include the Steam build number and relevant log lines in [a bug report](https://github.com/testfax/DirtTownTobii/issues).
+Check `mods/modloader.log` to see if the loader started the plugin. Copy `mods/DirtTownTobii/DirtTownTobii.log` before restarting. Look for `DirtTownTobii 2.0.3`, `Startup scan passed` and `Camera hook ready`. If a feature is unavailable, the log identifies its failed check. Include the Steam build number and relevant log lines in [a bug report](https://github.com/testfax/DirtTownTobii/issues).
 
 ## Build and test
 
@@ -61,7 +60,7 @@ python3 build.py --toolchain /path/to/llvm-mingw/bin
 python3 test.py --package
 ```
 
-The build produces `build/DirtTownTobii.dll`, `build/DirtTownTobii-2.0.2.zip` and its SHA-256 checksum. The test runner also accepts local game executables as read-only data.
+The build produces `build/DirtTownTobii.dll`, `build/dirttowntobii_2.0.3.zip` and its SHA-256 checksum. The test runner also accepts local game executables as read-only data.
 
 ```sh
 python3 test.py --package /path/to/Dec10/dirttown.exe /path/to/Dec13/dirttown.exe /path/to/25c710534b58/dirttown.exe

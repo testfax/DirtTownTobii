@@ -1,9 +1,9 @@
-DIRT TOWN TOBII 2.0.2
+DIRT TOWN TOBII 2.0.3
 Windows x64
 
 1. Close Dirt Town and back up your current Tobii folder outside mods.
 2. Install a Dirt Town Mod Loader release that recognizes your game build.
-3. Extract DirtTownTobii-2.0.2.zip into the game's mods folder. Replace BOTH
+3. Extract dirttowntobii_2.0.3.zip into the game's mods folder. Replace BOTH
    mods\DirtTownTobii\DirtTownTobii.dll and mods\DirtTownTobii\mod.toml.
    Keep your existing DirtTownTobii.ini and remove duplicate plugin copies.
 4. Start your tracking software and launch the game through Steam.
@@ -19,11 +19,9 @@ plugins on builds it does not recognize. If tracking stops after a game update,
 check mods\modloader.log and save mods\DirtTownTobii\DirtTownTobii.log before
 restarting. Include the Steam build number when reporting a problem.
 
-Cab gyro stabilization defaults to on. Look for "Cab gyro ready" in
-DirtTownTobii.log. With tracking active in first person, watch a distant
-point while crossing bumps. Use Settings > Tobii Eye Tracker 5 and 6 > Edit
-to compare the same route with Cab gyro stabilization off. Leave sensitivity
-and smoothing unchanged. Turning the cab and moving your head should still
-move the view. Short vertical bumps are damped within 6 cm of seat height.
+Settings > Tobii Eye Tracker 5 and 6 > Edit > Lock camera to horizon
 
-https://github.com/testfax/DirtTownTobii/releases/tag/v2.0.2
+Checked keeps the horizon steady and softens vertical bumps.
+Unchecked restores the previous cab camera, including pitch, roll and bumps.
+Head tracking and forward recentering work in either mode.
+Your choice saves automatically. The default is on.

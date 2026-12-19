@@ -29,19 +29,20 @@ def check_package():
         name = (key+'\0').encode('utf-16le')
         start = (dll.index(name) + len(name) + 3) & ~3
         assert dll.startswith((version+'\0').encode('utf-16le'), start)
-    assert f'DirtTownTobii {version} starting. Cab gyro stabilization build.'.encode() in dll
+    assert f'DirtTownTobii {version} starting. Horizon lock build.'.encode() in dll
     ini_header = f'; DirtTownTobii {version}.'.encode()
     assert ini_header in dll and Path('DirtTownTobii.ini').read_bytes().startswith(ini_header)
     assert Path('README.md').read_text(encoding='utf-8').splitlines()[0] == f'# Dirt Town Tobii {version}'
     assert Path('INSTRUCTIONS.txt').read_text(encoding='utf-8').splitlines()[0] == f'DIRT TOWN TOBII {version}'
     assert b'Gyro test' not in dll and 'Gyro test'.encode('utf-16le') not in dll
-    assert b'Cab gyro ready.' in dll and b'Cab gyro stabilization' in dll
+    assert b'Cab gyro ready.' in dll and b'Lock camera to horizon\0' in dll
+    assert b'Cab gyro stabilization\0' not in dll
     assert b'Automatic recenter on first-person entry enabled.' in dll
     assert b'First-person entry test' not in dll and b'Cab reset test' not in dll
     assert b'ModLoaderApi' in dll and b'Startup scan passed' in dll
     assert b'Forward cab reset ready' in dll and b'events = ["camera"]' in manifest
     assert b'game' not in manifest
-    package=Path(f'build/DirtTownTobii-{version}.zip')
+    package=Path(f'build/dirttowntobii_{version}.zip')
     for doc in ('README.md', 'INSTRUCTIONS.txt'):
         assert package.name in Path(doc).read_text(encoding='utf-8')
     with zipfile.ZipFile(package) as z:
