@@ -165,7 +165,7 @@ public:
         for (size_t i=0; i<size(); ++i) if (mask[i] && literal[i]!=code[i]) return false;
         return true;
     }
-    uint32_t unique(std::string_view bytes, uint32_t start, const char* name) const {
+    uint32_t unique(std::string_view bytes, uint32_t start, const char* name, bool optional = false) const {
         const auto key = std::string_view(literal).substr(anchor,length);
         uint32_t found = 0;
         for (size_t pos=anchor; (pos=bytes.find(key,pos))!=bytes.npos; ++pos) {
@@ -173,7 +173,7 @@ public:
             if (found) throw std::runtime_error(std::string("Multiple matches for ")+name);
             found = start + uint32_t(pos-anchor);
         }
-        if (!found) throw std::runtime_error(std::string("Missing ")+name);
+        if (!found && !optional) throw std::runtime_error(std::string("Missing ")+name);
         return found;
     }
 };
@@ -184,6 +184,21 @@ uint32_t site(const GameImage& g, const char* name, const char* hex) {
     auto f = g.owner(rva);
     require(rva+pattern.size() <= f.rva+f.size, "Pattern crosses a function boundary");
     return rva;
+}
+
+// Accept either compiler layout only when there is exactly one candidate
+// across both. Never pick a layout by Steam branch or build number.
+struct VariantSite { uint32_t rva; bool alternate; };
+VariantSite variant_site(const GameImage& g, const char* name, const char* first, const char* second) {
+    const Pattern a(first), b(second);
+    const auto x=a.unique(g.text,g.text_start,name,true);
+    const auto y=b.unique(g.text,g.text_start,name,true);
+    if (x && y) throw std::runtime_error(std::string("Conflicting layouts for ")+name);
+    if (!x && !y) throw std::runtime_error(std::string("Missing ")+name);
+    auto rva=x ? x : y;
+    auto f=g.owner(rva);
+    require(rva+(x ? a : b).size() <= f.rva+f.size, "Pattern crosses a function boundary");
+    return {rva, y!=0};
 }
 
 uint32_t entry(const GameImage& g, const char* name, const char* hex, const char* next=nullptr) {
@@ -248,19 +263,19 @@ bool timer_registers(std::string_view held, std::string_view released) {
         require((operand & 0xc7)==0x84, "Changed Look Behind stack operand");
         return (operand >> 3) & 7;
     };
-    const int input=stack_reg(held[24]);
-    const int sum=stack_reg(held[33]);
-    const int elapsed=stack_reg(held[51]);
+    const int input=stack_reg(held[3]);
+    const int sum=stack_reg(held[12]);
+    const int elapsed=stack_reg(held[30]);
     const int tap=stack_reg(released[3]);
     // VADDSD's first source is encoded inverted in VEX.vvvv. Its result
     // must be the value stored, and both comparisons must use the reloads.
-    return uint8_t(held[31])==(0xfb ^ (input<<3)) && stack_reg(held[42])==sum &&
-           uint8_t(held[60])==(0x05 | (elapsed<<3)) &&
+    return uint8_t(held[10])==(0xfb ^ (input<<3)) && stack_reg(held[21])==sum &&
+           uint8_t(held[39])==(0x05 | (elapsed<<3)) &&
            tap!=0 && uint8_t(released[16])==(0xc0 | (tap<<3)) &&
            uint8_t(released[34])==(0xc0 | tap);
 }
 
-void resolve_cab_center(const GameImage& g, uint32_t mode_site, uint32_t mode) {
+uint32_t resolve_cab_center(const GameImage& g, uint32_t mode_site, uint32_t mode, bool r15) {
     const auto frame=g.owner(mode_site);
     const auto body=g.region(frame.rva,frame.size,executable);
     auto at=[&](uint32_t rva, const char* pattern) {
@@ -269,68 +284,98 @@ void resolve_cab_center(const GameImage& g, uint32_t mode_site, uint32_t mode) {
     };
     // Follow the released Look Behind action to the short-tap branch. The
     // held and released paths must use the same timer and threshold.
-    auto key=Pattern("ba150000004c89f9e8????????84c00f84????????c5fb10??24????????"
-                     "c5??58??24????????c5fb11??24????????c5fb10??24????????"
-                     "c5f92f??????????0f97c041388424????????742641888424????????"
-                     "41c68424????????0041c68424????????0041c78424????????00000000")
+    // Compared to R12, R15-based loads omit the SIB byte. The timer
+    // instructions stay the same even when the input argument moves.
+    auto key=Pattern(r15 ?
+        "ba15000000e8????????84c00f84????????c5fb10??24????????"
+        "c5??58??24????????c5fb11??24????????c5fb10??24????????"
+        "c5f92f??????????0f97c0413887????????7422418887????????"
+        "41c687????????0041c687????????0041c787????????00000000" :
+        "ba150000004c89f9e8????????84c00f84????????c5fb10??24????????"
+        "c5??58??24????????c5fb11??24????????c5fb10??24????????"
+        "c5f92f??????????0f97c041388424????????742641888424????????"
+        "41c68424????????0041c68424????????0041c78424????????00000000")
         .unique(body,frame.rva,"Look Behind input");
-    auto tap=g.relative(key+17);
+    const auto timer=key+(r15 ? 18 : 21);
+    auto tap=g.relative(timer-4);
     require(at(tap,"c5fb10??24????????c5f957c0c5f92f??0f86????????c5fb1005????????"
                    "c5f92f??0f87????????48c78424????????00000000e9????????") &&
-            timer_registers(body.substr(key-frame.rva,68),body.substr(tap-frame.rva,41)) &&
-            g.value(key+26)==g.value(key+44) && g.value(key+44)==g.value(key+53) &&
-            g.value(key+53)==g.value(tap+5) && g.value(tap+5)==g.value(tap+45) &&
-            g.relative(key+61)==g.relative(tap+27) &&
-            g.relative(tap+19)==key+48 && g.relative(tap+54)==key+48,
+            timer_registers(body.substr(timer-frame.rva,47),body.substr(tap-frame.rva,41)) &&
+            g.value(timer+5)==g.value(timer+23) && g.value(timer+23)==g.value(timer+32) &&
+            g.value(timer+32)==g.value(tap+5) && g.value(tap+5)==g.value(tap+45) &&
+            g.relative(timer+40)==g.relative(tap+27) &&
+            g.relative(tap+19)==timer+27 && g.relative(tap+54)==timer+27,
             "Changed Look Behind timer");
     auto select=g.relative(tap+37);
-    require(at(select,"418b8424????????83f8010f84????????85c00f85????????") &&
-            g.value(select+4)==mode && g.relative(select+21)==tap+41,
+    const uint32_t disp=r15 ? 3 : 4;
+    require(at(select,r15 ? "418b87????????83f8010f84????????85c00f85????????" :
+                            "418b8424????????83f8010f84????????85c00f85????????") &&
+            g.value(select+disp)==mode && g.relative(select+disp+17)==tap+41,
             "Changed camera mode selection");
-    auto reset=g.relative(select+13);
-    require(at(reset,"49c78424????????0000000041c68424????????0041c68424????????00"
-                     "41c78424????????00000000e9????????") &&
-            g.relative(reset+43)==tap+41 && g.value(reset+4)==mode+CabCenter::look &&
-            g.value(reset+16)==mode+CabCenter::follow && g.value(reset+25)==mode+CabCenter::smooth &&
-            g.value(reset+34)==mode+CabCenter::elapsed && g.value(key+72)==mode+CabCenter::behind &&
-            g.value(key+82)==mode+CabCenter::behind &&
-            g.region(key+86,30,executable)==g.region(reset+12,30,executable),
+    auto reset=g.relative(select+disp+9);
+    const auto behind=g.value(key+(r15 ? 68 : 72));
+    const auto follow=reset+disp+8;
+    const auto zero=follow+2*(disp+5);
+    require(at(reset,r15 ?
+            "49c787????????0000000041c687????????0041c687????????0041c787????????00000000e9????????" :
+            "49c78424????????0000000041c68424????????0041c68424????????0041c78424????????00000000e9????????") &&
+            g.relative(zero+disp+9)==tap+41 && g.value(reset+disp)==mode+CabCenter::look &&
+            g.value(follow+disp)==mode+CabCenter::follow &&
+            g.value(follow+2*disp+5)==mode+CabCenter::smooth &&
+            g.value(zero+disp)==mode+CabCenter::elapsed &&
+            behind>=mode && CabCenter::valid_behind(behind-mode) &&
+            g.value(key+(r15 ? 77 : 82))==behind &&
+            g.region(key+(r15 ? 81 : 86),3*disp+18,executable)==g.region(follow,3*disp+18,executable),
             "Changed native cab reset");
 
     // ML_CAMERA passes the fourth argument. Confirm it is the controller
     // whose mode and fields we just verified. The loader redirects the call.
-    auto save=Pattern("c4e37538e801c4e1f96e??48898424????????488d8424????????c5fe7fac24????????")
+    auto save=Pattern(r15 ?
+        "c4e37538e001c4e1f96ee848898424????????488d8424????????c4e3d122c801c5fe7fa424????????" :
+        "c4e37538e801c4e1f96e??48898424????????488d8424????????c5fe7fac24????????")
         .unique(body,frame.rva,"camera controller pointer");
-    auto update=Pattern("4c8b8c24????????48c744242800000000488d9424????????4c8b8424????????"
-                        "c57a116424204c89e189442430e8????????0fb68424????????84c0")
+    auto update=Pattern(r15 ?
+        "4c8b8c24????????48c744242800000000488d9424????????4c8b8424????????"
+        "c57a116424204c89f989442430e8????????0fb68424????????84c0" :
+        "4c8b8c24????????48c744242800000000488d9424????????4c8b8424????????"
+        "c57a116424204c89e189442430e8????????0fb68424????????84c0")
         .unique(body,frame.rva,"camera update");
-    auto load=at(save-20,"498d8424????????48c78424????????00000000") ? save-20 : save-8;
-    require(at(load,"498d8424????????") && g.value(load+4)==mode &&
-            g.value(save+15)==g.value(update+4) && save<key && key<update,
-            "Changed camera event argument");
+    const auto load=r15 ? save-15 :
+        (at(save-20,"498d8424????????48c78424????????00000000") ? save-20 : save-8);
+    require(at(load,r15 ? "498d87????????c68424????????00" : "498d8424????????") &&
+            g.value(load+disp)==mode && g.value(save+15)==g.value(update+4) &&
+            save<key && key<update, "Changed camera event argument");
+    return behind-mode;
 }
 
 void resolve_cab_gyro(const GameImage& g, CameraAddresses& out) {
     // Locate the controller's independent yaw and pitch *before* the cab
     // basis is applied. Check the same look pair cleared by the F6 reset,
     // Look Behind, the native pitch clamp and the two consecutive stores.
-    const auto at = site(g, "cab aim before tilt",
-        "c4c17a5886????????c5e857d241807e10007408c5fa1015????????"
+    const auto [at,rbx] = variant_site(g, "cab aim before tilt",
+        "c4c17a5886????????c5e857d241807e??007408c5fa1015????????"
         "c4c172588e????????c5ea58c0c5fa1015????????"
         "c4c17a1186????????c5f82fd1c5fa114620770cc5fa1015????????c5ea5dd1"
-        "4c8d8424????????488d9424????????c4c17a1196????????c5fa104e20");
+        "4c8d8424????????488d9424????????c4c17a1196????????c5fa104e20",
+        "c5fa5883????????c5e857d2807b??007408c5fa1015????????c5f2588b????????"
+        "c5ea58c0c5fa1015????????c5f82fd1c5fa1183????????c5fa114720770c"
+        "c5fa1015????????c5ea5dd1c5fa1193????????c5fa104f204c8d8424????????488d9424????????");
     const auto yaw = g.value(at+54);
-    require(g.value(at+5) == CabCenter::look && g.value(at+33) == CabCenter::look+4 &&
-            yaw == CabCenter::look+8 && g.value(at+102) == yaw+4,
+    require(g.value(at+(rbx ? 4 : 5)) == CabCenter::look &&
+            g.value(at+(rbx ? 30 : 33)) == CabCenter::look+4 &&
+            (g.value(at+(rbx ? 14 : 16)) & 255) == out.behind_offset &&
+            yaw == CabCenter::look+8 && g.value(at+(rbx ? 81 : 102)) == yaw+4,
             "Inconsistent cab look and aim fields");
     const auto fn = g.owner(at);
     const auto body = g.region(fn.rva,fn.size,executable);
-    const auto roll = Pattern("c5fa11462c4180be????????000f85????????c5fa104630"
+    const auto roll = Pattern(rbx ?
+        "c5fa11472c80bb????????000f85????????c5fa104730c4e37921472810c5f81383????????c74730cdcc4c3dc683????????01" :
+        "c5fa11462c4180be????????000f85????????c5fa104630"
         "c4e37921462810c4c1781386????????c74630cdcc4c3d41c686????????01")
         .unique(body,fn.rva,"cab roll and active view");
-    const auto active = g.value(roll+8);
+    const auto active = g.value(roll+(rbx ? 7 : 8));
     require(roll > at+106 && active > yaw+8 && active < 0x500 &&
-            g.value(roll+36)==active+4 && g.value(roll+50)==active,
+            g.value(roll+(rbx ? 34 : 36))==active+4 && g.value(roll+(rbx ? 47 : 50))==active,
             "Inconsistent cab activation fields");
     out.cab_aim_offset = out.camera_mode_offset + yaw;
     out.cab_active_offset = out.camera_mode_offset + active;
@@ -360,20 +405,28 @@ void resolve_roll(const GameImage& g, CameraAddresses& out) {
     out.fragment_uniforms=fragment;
 }
 
-void resolve_plates(const GameImage& g, CameraAddresses& out, uint32_t mode_site, uint32_t tick) {
-    auto camera = site(g,"native camera initialization",
+void resolve_plates(const GameImage& g, CameraAddresses& out, uint32_t mode_site, uint32_t tick, bool r15) {
+    auto camera = site(g,"native camera initialization", r15 ?
+        "498987????????498d87????????4c8b8424????????498d9f????????c4c17d1187????????"
+        "4889c2c5f81005????????c4e3c922f30148898424????????c4c1781187????????" :
         "49898424????????498d8424????????4c8b8424????????498d9c24????????c4c17d118424????????4889c2c5f81005????????c4e3c922f30148898424????????c4c178118424????????");
-    auto offset=field(g,camera+12);
-    require(offset%8==0 && offset==field(g,camera+38) && offset+48==field(g,camera+4) && offset+32==field(g,camera+73),
+    auto offset=field(g,camera+(r15 ? 10 : 12));
+    require(offset%8==0 && offset==field(g,camera+(r15 ? 34 : 38)) &&
+            offset+48==field(g,camera+(r15 ? 3 : 4)) &&
+            offset+32==field(g,camera+(r15 ? 68 : 73)),
             "Inconsistent camera layout");
-    auto setup = site(g,"nameplate draw call",
+    auto setup = site(g,"nameplate draw call", r15 ?
+        "488bbc24????????498d8f????????4c89fa4989f8e8????????4531c04c89fa4c89e9e8????????"
+        "c4c17e6f87????????488d9424????????4989f84c89e9c5fe7f8424????????c5f877e8????????488b9c24????????" :
         "488bbc24????????498d8c24????????4c89e24989f8e8????????4531c04c89e24c89f1e8????????"
         "c4c17e6f8424????????488d9424????????4989f84c89f1c5fe7f8424????????c5f877e8????????488b9c24????????");
     auto frame = g.owner(mode_site).rva;
     require(g.owner(camera).rva==frame && g.owner(setup).rva==frame &&
-            field(g,setup+12)==offset+96 && field(g,setup+47)==offset+96 &&
-            g.value(setup+55)==g.value(setup+70) && g.value(camera+63)==g.value(setup+4), "Nameplate camera does not belong to this frame");
-    auto draw=callee(g,setup+77);
+            field(g,setup+(r15 ? 11 : 12))==offset+96 && field(g,setup+(r15 ? 45 : 47))==offset+96 &&
+            g.value(setup+(r15 ? 53 : 55))==g.value(setup+(r15 ? 68 : 70)) &&
+            g.value(camera+(r15 ? 59 : 63))==g.value(setup+4),
+            "Nameplate camera does not belong to this frame");
+    auto draw=callee(g,setup+(r15 ? 75 : 77));
     auto body=g.region(draw,g.owner(draw).size,executable);
     require(Pattern("4157415641554154555756534881ecc8020000c5f811b42420020000").matches(body),
             "Changed nameplate renderer");
@@ -383,7 +436,7 @@ void resolve_plates(const GameImage& g, CameraAddresses& out, uint32_t mode_site
     require(g.value(stored+4)==g.value(readback+4), "Changed nameplate camera argument");
     out.camera_offset=offset;
     out.name_draw=draw;
-    out.name_return=setup+82;
+    out.name_return=setup+(r15 ? 80 : 82);
     out.tick_offset=tick;
 }
 CameraAddresses resolve_camera(const GameImage& g, bool loader_chaining) {
@@ -416,23 +469,35 @@ CameraAddresses resolve_camera(const GameImage& g, bool loader_chaining) {
     auto saved=Pattern("48c1f8064c898c24????????490fafc0488d0c48").unique(world,renderer,"camera argument");
     auto yaw=Pattern("488b8424????????4c8d8424????????488d9424????????c5fa104020e8????????")
         .unique(world,renderer,"world camera yaw");
-    auto pitch=Pattern("488b8424????????4c8d8424????????488d9424????????c5fa10b424????????c57a108c24????????c5fa104024e8????????")
+    auto pitch=Pattern("488b8424????????4c8d8424????????488d9424????????c5??10??24????????c5??10??24????????c5fa104024e8????????")
         .unique(world,renderer,"world camera pitch");
-    require(g.value(saved+8)==g.value(yaw+4) && g.value(saved+8)==g.value(pitch+4) &&
+    // XMM allocation varies. Validate both stack reads against the two
+    // outputs of the yaw call instead of hard-coding XMM6 and XMM9.
+    auto xmm=[&](uint32_t pos) {
+        const auto vex=g.value(pos+1)&255, operand=g.value(pos+3)&255;
+        require((vex==0xfa || vex==0x7a) && (operand&0xc7)==0x84, "Changed camera stack load");
+        return ((operand>>3)&7) + (vex==0x7a ? 8 : 0);
+    };
+    const auto first_reg=xmm(pitch+24), second_reg=xmm(pitch+33);
+    require(first_reg && second_reg && first_reg!=second_reg &&
+            g.value(yaw+12)==g.value(pitch+29) && g.value(yaw+20)==g.value(pitch+38) &&
+            g.value(saved+8)==g.value(yaw+4) && g.value(saved+8)==g.value(pitch+4) &&
             callee(g,yaw+29)==callee(g,pitch+47), "World camera argument or angle layout changed");
     out.renderer=renderer;
     out.gameplay_callers={first+46,second+54};
 
-    auto mode=site(g,"cab mode comparison",
-        "4183bc24????????010f84????????0fb69c24????????84db0f84????????c5fa109c24????????31db");
-    auto check=site(g,"cab mode and seat check",
+    auto [mode,r15]=variant_site(g,"cab mode comparison",
+        "4183bc24????????010f84????????0fb69c24????????84db0f84????????c5fa109c24????????31db",
+        "4183bf????????010f84????????0fb69c24????????84db0f84????????c5fa109c24????????31db");
+    auto check=site(g,"cab mode and seat check", r15 ?
+        "418bbf????????85ff0f94c009c30fb6d34c89f9e8????????80bc24????????0074??0fb69424????????4c89f9e8????????4c89f9e8????????84c0" :
         "418bac24????????85ed0f94c009c30fb6d34c89e1e8????????80bc24????????0074??0fb69424????????4c89e1e8????????4c89e1e8????????84c0");
-    require(g.owner(check).rva==g.owner(mode).rva && field(g,mode+4)==field(g,check+4),
+    require(g.owner(check).rva==g.owner(mode).rva && field(g,mode+(r15 ? 3 : 4))==field(g,check+(r15 ? 3 : 4)),
             "Camera mode reads disagree");
-    out.camera_mode_offset=field(g,mode+4);
+    out.camera_mode_offset=field(g,mode+(r15 ? 3 : 4));
     out.occupied=entry(g,"vehicle occupant helper",
         "534883ec304989ca83b9????????0274??31c04883c4305bc30f1f80000000008b81????????85c078??4c8b81????????4c8b99????????4889c34d29c349c1fb034c39d873??498b14c04885d20f84????????");
-    out.blocked=callee(g,check+55);
+    out.blocked=callee(g,check+(r15 ? 54 : 55));
     auto helper=g.region(out.blocked,g.owner(out.blocked).size,executable);
     require(Pattern(
         "4883ec384989ca83b9????????0274??31c04883c438c3660f1f8400000000008b81????????85c078??4c8b89????????4c8b99????????4d29cb49c1fb034c39d873??498b14c14885d274??4c8b81????????4c894c24284c89c14c89442420e8????????4885c074??496392????????490392????????4c39da73??4c8b4c2428498b0cd14885c974??4c8b442420498b4010").matches(helper), "Changed cab exclusion helper");
@@ -447,7 +512,7 @@ CameraAddresses resolve_camera(const GameImage& g, bool loader_chaining) {
             out.camera_mode_offset>out.player_mode_offset,
             "Inconsistent cab and seat layout");
 
-    try { resolve_cab_center(g,mode,out.camera_mode_offset); }
+    try { out.behind_offset=resolve_cab_center(g,mode,out.camera_mode_offset,r15); }
     catch (const std::runtime_error& e) { out.center_error=e.what(); }
     if (out.center_error.empty()) {
         try { resolve_cab_gyro(g,out); }
@@ -458,7 +523,7 @@ CameraAddresses resolve_camera(const GameImage& g, bool loader_chaining) {
     try {
         auto tick=field(g,first+23);
         require(tick==field(g,second+27), "Simulation ticks disagree");
-        resolve_plates(g,out,mode,tick);
+        resolve_plates(g,out,mode,tick,r15);
     } catch (const std::runtime_error& e) { out.name_error=e.what(); }
     return out;
 }

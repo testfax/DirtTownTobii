@@ -230,7 +230,7 @@ void before_camera(uintptr_t controller) noexcept {
         region.Protect!=PAGE_READWRITE || region.RegionSize<CabCenter::size ||
         controller-reinterpret_cast<uintptr_t>(region.BaseAddress)>region.RegionSize-CabCenter::size)
         return;
-    if (cab_center->apply({state,CabCenter::size})) {
+    if (cab_center->apply({state,CabCenter::size}, addresses.behind_offset)) {
         static bool reported=false;
         if (!reported) {
             reported=true;
